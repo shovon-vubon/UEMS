@@ -520,6 +520,9 @@ td {
 .mobile-nav {
   display: none;
 }
+.drawer-backdrop {
+  display: none;
+}
 .side-open {
   grid-template-columns: 1fr;
 }
@@ -531,23 +534,45 @@ td {
 }
 @media (max-width: 800px) {
   .shell {
+    --header-height: 4.125rem;
+    --bottom-nav-height: calc(3.875rem + env(safe-area-inset-bottom, 0px));
     display: block;
   }
   aside {
     display: none;
   }
   .side-open aside {
+    /* The drawer stays above the surface that intercepts outside taps. */
+    touch-action: pan-y pinch-zoom;
     display: flex;
     position: fixed;
     z-index: 9;
-    top: 64px;
-    bottom: 58px;
+    top: var(--header-height);
+    bottom: var(--bottom-nav-height);
+    overscroll-behavior-y: contain;
     width: 235px;
     overflow: auto;
     box-shadow: 4px 0 16px #0002;
   }
+  .drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 8;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: rgb(0 0 0 / 15%);
+  }
+  .shell:has(.drawer-backdrop) .mobile-nav {
+    z-index: 7;
+  }
   .mobile-nav {
     display: flex;
+    height: var(--bottom-nav-height);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
     position: fixed;
     bottom: 0;
     left: 0;
@@ -565,10 +590,14 @@ td {
     border: 0;
   }
   .top {
+    position: sticky;
+    top: 0;
+    z-index: 7;
+    height: var(--header-height);
     padding: 0 12px;
   }
   .workspace {
-    padding: 18px 14px 78px;
+    padding: 18px 14px calc(var(--bottom-nav-height) + 1rem);
   }
   .page-title h1 {
     font-size: 30px;
@@ -644,7 +673,7 @@ td {
   .fab {
     display: flex;
     position: fixed;
-    bottom: 68px;
+    bottom: calc(var(--bottom-nav-height) + 6px);
     right: 17px;
     z-index: 7;
     margin: 0;

@@ -6,7 +6,7 @@ export default function WidgetPair() {
   return (
     <article>
       <div>
-        <strong>Android agenda widget</strong>
+        <strong>Android calendar widget</strong>
         <small>
           Pair the companion on a personal device. The read-only code expires in
           seven days. Pairing again replaces the previous code.

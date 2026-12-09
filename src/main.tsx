@@ -200,7 +200,9 @@ function Shell({ id }: { id: string }) {
       if (n === seq.current) {
         setW(data);
         if (deepLink.current) {
-          setOpen(data.events.find((e) => e.id === deepLink.current) || null);
+          setOpen(deepLink.current === "new" && data.me.role !== "viewer"
+            ? "new"
+            : data.events.find((e) => e.id === deepLink.current) || null);
           deepLink.current = null;
         }
         void cacheAgenda(data).catch(() => {});
@@ -286,6 +288,20 @@ function Shell({ id }: { id: string }) {
       "Forecast Events",
     ].includes(view);
   const unread=w?.unread??0;
+  const swipeStart = useRef<{ id: number; x: number; y: number } | null>(null);
+  const menuToggle = useRef<HTMLButtonElement>(null);
+  function dismissDrawer() {
+    sidebar(false);
+    menuToggle.current?.focus({ preventScroll: true });
+  }
+  useEffect(() => {
+    if (!side) return;
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape" && matchMedia("(max-width: 800px)").matches) dismissDrawer();
+    }
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [side]);
   async function logout() {
     await clearAgenda().catch(() => {});
     try {
@@ -311,7 +327,22 @@ function Shell({ id }: { id: string }) {
       className={"shell " + (side ? "side-open" : "")}
       style={{ "--green": w?.org.color || "#174e3b" } as React.CSSProperties}
     >
-      <aside>
+      {side && <button type="button" className="drawer-backdrop" aria-label="Close navigation" onClick={dismissDrawer} />}
+      <aside id="workspace-navigation"
+        onPointerDown={(event) => {
+          if (side && event.isPrimary && event.pointerType !== "mouse") {
+            swipeStart.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+          }
+        }}
+        onPointerCancel={() => { swipeStart.current = null; }}
+        onPointerUp={(event) => {
+          const start = swipeStart.current;
+          swipeStart.current = null;
+          if (!start || start.id !== event.pointerId) return;
+          const left = start.x - event.clientX;
+          if (left >= 48 && left > 1.5 * Math.abs(start.y - event.clientY)) dismissDrawer();
+        }}
+      >
         <div className="brand">
           {w?.org.logo ? (
             <img src={w.org.logo} alt="Organization logo" />
@@ -348,6 +379,8 @@ function Shell({ id }: { id: string }) {
           <button
             className="icon"
             aria-label="Toggle sidebar"
+            ref={menuToggle}
+            aria-controls="workspace-navigation"
             onClick={() => sidebar(!side)}
           >
             {side ? <PanelLeftClose /> : <Menu />}

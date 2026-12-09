@@ -11,7 +11,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-internal fun secureOrigin(input: String): String {
+internal fun secureOrigin(input: String, usbDebug: Boolean = false): String {
+    if (usbDebug && input.trim().trimEnd('/') == "http://127.0.0.1:5173") return "http://127.0.0.1:5173"
     val uri = URI(input.trim())
     require(uri.scheme == "https" && uri.host != null && uri.userInfo == null)
     require(uri.path.isNullOrEmpty() || uri.path == "/")
@@ -31,7 +32,7 @@ internal class Device(context: Context) {
         }.generateKey()
     }
     fun pair(address: String, code: String) {
-        val origin = secureOrigin(address)
+        val origin = secureOrigin(address, BuildConfig.DEBUG)
         require(code.matches(Regex("[a-f0-9]{64}")))
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
         val encrypted = cipher.doFinal(code.toByteArray())
