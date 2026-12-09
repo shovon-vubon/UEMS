@@ -112,7 +112,7 @@ function Login() {
         <form onSubmit={handleSubmit(login)}>
           <Mark />
           <h1>Sign in</h1>
-          <p>Enter your organizational account details.</p>
+          <p>Enter your 11 Inf Div HQ account details.</p>
           <Field name="Username">
             <input
               autoFocus
@@ -318,7 +318,6 @@ function Shell({ id }: { id: string }) {
           ) : (
             <Mark />
           )}
-          <span>UEMS</span>
         </div>
         <div className="org">{w?.org.name || "Organizational workspace"}</div>
         <nav>
@@ -353,7 +352,7 @@ function Shell({ id }: { id: string }) {
           >
             {side ? <PanelLeftClose /> : <Menu />}
           </button>
-          <span>{w?.org.name || "UEMS"}</span>
+          <span>{w?.org.name || "11 Inf Div HQ"}</span>
           <div>
             <ThemeSwitch />
             <button
@@ -534,7 +533,7 @@ function App() {
     return () => data.subscription.unsubscribe();
   }, []);
   return id === undefined ? (
-    <main className="loading">Opening UEMS…</main>
+    <main className="loading">Opening 11 Inf Div HQ…</main>
   ) : id ? (
     <Gate key={id} id={id} />
   ) : (

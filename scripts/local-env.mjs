@@ -30,7 +30,7 @@ const config = {
   ADMIN_PASSWORD: randomBytes(24).toString("base64url"),
   DEMO_PASSWORD: randomBytes(24).toString("base64url"),
   NODE_ENV: "development",
-  ORG_NAME: "Northfield Coordination Office",
+  ORG_NAME: "11 Inf Div HQ",
 };
 writeFileSync(
   ".env",

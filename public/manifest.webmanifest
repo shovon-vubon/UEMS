@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Unified Event Management System",
-  "short_name": "UEMS",
+  "name": "11 Inf Div HQ",
+  "short_name": "11 Inf Div HQ",
   "start_url": "/agenda",
   "scope": "/",
   "display": "standalone",

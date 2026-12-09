@@ -541,7 +541,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
           )}
           <article>
             <div>
-              <strong>Install UEMS</strong>
+              <strong>Install 11 Inf Div HQ</strong>
               <small>
                 Android or desktop · open the browser menu and choose Install
                 app. iPhone · in Safari choose Share, then Add to Home Screen.

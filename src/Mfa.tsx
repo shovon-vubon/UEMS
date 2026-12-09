@@ -25,7 +25,7 @@ export default function Mfa({
   async function enroll() {
     const { data, error } = await db.auth.mfa.enroll({
       factorType: "totp",
-      friendlyName: "UEMS " + new Date().toISOString(),
+      friendlyName: "11 Inf Div HQ " + new Date().toISOString(),
     });
     if (error) return err(error.message);
     setId(data.id);

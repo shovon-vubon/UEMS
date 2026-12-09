@@ -1,4 +1,4 @@
-const cacheName = "uems-public-v3";
+const cacheName = "uems-public-v4";
 self.addEventListener("install", (event) =>
   event.waitUntil(
     caches
@@ -55,8 +55,8 @@ self.addEventListener("push", (event) => {
     id = event.data.json().id;
   } catch {}
   event.waitUntil(
-    self.registration.showNotification("UEMS", {
-      body: "You have a workspace notification. Open UEMS to view details.",
+    self.registration.showNotification("11 Inf Div HQ", {
+      body: "You have a workspace notification. Open 11 Inf Div HQ to view details.",
       icon: "/icon-192.png",
       tag: id,
       data: { path: "/notifications" },
