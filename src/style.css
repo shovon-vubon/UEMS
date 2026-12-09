@@ -20,7 +20,7 @@ body {
     Arial,
     sans-serif;
 }
-body[data-theme="dark"] {
+:root[data-theme="dark"] body {
   --ink: #edf4ef;
   --line: #445b4e;
   --muted: #becdc2;

@@ -6,7 +6,7 @@ import WidgetPair from "./WidgetPair";
 import Organizations from "./Organizations";
 import Report from "./Report";
 import Mfa from "./Mfa";
-import { Field, Modal, Empty, ThemeSwitch } from "./common";
+import { Field, Modal, Empty } from "./common";
 import {
   db,
   rows,
@@ -471,13 +471,6 @@ export default function Operations({ w, page, refresh, open }: Props) {
             <button onClick={() => launch("Change password")}>
               Change password
             </button>
-          </article>
-          <article>
-            <div>
-              <strong>Appearance</strong>
-              <small>Use a light or dark workspace.</small>
-            </div>
-            <ThemeSwitch />
           </article>
           <article>
             <div>
