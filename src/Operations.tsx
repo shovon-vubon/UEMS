@@ -6,7 +6,7 @@ import WidgetPair from "./WidgetPair";
 import Organizations from "./Organizations";
 import Report from "./Report";
 import Mfa from "./Mfa";
-import { Field, Modal, Empty } from "./common";
+import { Field, Modal, Empty, ThemeSwitch } from "./common";
 import {
   db,
   rows,
@@ -477,16 +477,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
               <strong>Appearance</strong>
               <small>Use a light or dark workspace.</small>
             </div>
-            <button
-              onClick={() => {
-                const theme =
-                  document.body.dataset.theme === "dark" ? "light" : "dark";
-                document.body.dataset.theme = theme;
-                localStorage.setItem("theme", theme);
-              }}
-            >
-              Switch theme
-            </button>
+            <ThemeSwitch />
           </article>
           <article>
             <div>

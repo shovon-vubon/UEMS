@@ -43,7 +43,7 @@ import {
   type Workspace,
   type EventRow,
 } from "./data";
-import { Mark, Field } from "./common";
+import { Mark, Field, ThemeSwitch } from "./common";
 import Mfa from "./Mfa";
 import { cacheAgenda, clearAgenda } from "./offline";
 import "./style.css";
@@ -105,36 +105,13 @@ function Login() {
       wait(false);
     }
   }
-  const now = DateTime.now().setZone("Asia/Dhaka");
   return (
     <main className="login">
-      <section className="cover">
-        <div className="brand">
-          <Mark /> UEMS
-        </div>
-        <div className="cover-body">
-          <div className="calendar-stamp">
-            <span>{now.toFormat("LLLL")}</span>
-            <b>{now.toFormat("dd")}</b>
-            <small>{now.toFormat("cccc")}</small>
-          </div>
-          <h1>
-            Unified Event
-            <br />
-            Management System
-          </h1>
-          <p>
-            Your organizational calendar, tasks and reminders in one workspace.
-          </p>
-        </div>
-        <div className="cover-bottom select-none">
-          <CalendarRange size={17} /> Organizational workspace
-        </div>
-      </section>
+      <div className="login-theme"><ThemeSwitch /></div>
       <section className="signin">
         <form onSubmit={handleSubmit(login)}>
           <Mark />
-          <h2>Sign in</h2>
+          <h1>Sign in</h1>
           <p>Enter your organizational account details.</p>
           <Field name="Username">
             <input
@@ -378,6 +355,7 @@ function Shell({ id }: { id: string }) {
           </button>
           <span>{w?.org.name || "UEMS"}</span>
           <div>
+            <ThemeSwitch />
             <button
               aria-label={"Notifications, " + unread + " unread"}
               className="icon"
@@ -563,7 +541,6 @@ function App() {
     <Login />
   );
 }
-document.body.dataset.theme = localStorage.getItem("theme") || "light";
 createRoot(document.getElementById("root")!).render(
   <BrowserRouter>
     <App />

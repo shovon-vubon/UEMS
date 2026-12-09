@@ -1,4 +1,4 @@
-const cacheName = "uems-public-v2";
+const cacheName = "uems-public-v3";
 self.addEventListener("install", (event) =>
   event.waitUntil(
     caches
@@ -7,6 +7,7 @@ self.addEventListener("install", (event) =>
         cache.addAll([
           "/offline.html",
           "/offline.js",
+          "/theme.js",
           "/icon-192.png",
           "/icon-512.png",
         ]),
@@ -31,7 +32,7 @@ self.addEventListener("activate", (event) =>
 self.addEventListener("fetch", (event) => {
   if (
     new URL(event.request.url).origin === location.origin &&
-    ["/offline.html", "/offline.js"].includes(
+    ["/offline.html", "/offline.js", "/theme.js"].includes(
       new URL(event.request.url).pathname,
     )
   ) {

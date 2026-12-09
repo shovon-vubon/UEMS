@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useSyncExternalStore,
   useRef,
   useId,
   cloneElement,
@@ -7,11 +8,29 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { CalendarDays, X } from "lucide-react";
+import { CalendarDays, Moon, Sun, X } from "lucide-react";
+function subscribeToTheme(update: () => void) {
+  window.addEventListener("uems-theme", update);
+  return () => window.removeEventListener("uems-theme", update);
+}
+export function ThemeSwitch() {
+  const dark = useSyncExternalStore(subscribeToTheme, () => document.documentElement.dataset.theme === "dark");
+  const label = dark ? "Switch to light mode" : "Switch to dark mode";
+  const Icon = dark ? Sun : Moon;
+  return (
+    <button type="button" aria-label={label} title={label} onClick={() => {
+      const theme = dark ? "light" : "dark";
+      localStorage.setItem("theme", theme);
+      window.dispatchEvent(new Event("uems-theme"));
+    }}>
+      <Icon size={20} aria-hidden="true" />
+    </button>
+  );
+}
 export function Mark() {
   return (
     <span className="mark">
-      <CalendarDays size={25} />
+      <img src="/logo.png" alt="" width={44} height={44} />
     </span>
   );
 }
