@@ -1,0 +1,21 @@
+{$UEMS_DOMAIN} {
+ encode zstd gzip
+ header {
+  Strict-Transport-Security "max-age=31536000"
+  X-Content-Type-Options nosniff
+  X-Frame-Options DENY
+  Referrer-Policy no-referrer
+  Permissions-Policy "camera=(), microphone=(), geolocation=()"
+  Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self' {$SUPABASE_ORIGIN} {$REALTIME_ORIGIN}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+ }
+ handle /api/* {
+  reverse_proxy api:4174 {
+   header_up X-UEMS-Client-IP {remote_host}
+  }
+ }
+ handle {
+  root * /srv
+  try_files {path} /index.html
+  file_server
+ }
+}

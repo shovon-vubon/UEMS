@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">UEMS Agenda</string>
+    <string name="pair_title">UEMS agenda widget</string>
+    <string name="workspace_address">Workspace HTTPS address</string>
+    <string name="pair_code">Code from UEMS Settings</string>
+    <string name="pair_widget">Pair widget</string>
+    <string name="paired_message">Paired. Add UEMS Agenda from your launcher’s widget picker.</string>
+    <string name="invalid_pair">Enter a valid HTTPS workspace address and pairing code.</string>
+    <string name="disconnect">Disconnect this device</string>
+    <string name="disconnected_message">Disconnected. Revoke the code in UEMS Settings.</string>
+</resources>

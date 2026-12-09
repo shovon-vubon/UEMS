@@ -1,0 +1,576 @@
+import { BrowserRouter, useLocation, useNavigate } from "react-router";
+import { QueryClient } from "@tanstack/react-query";
+import { useForm } from "react-hook-form";
+import {
+  lazy,
+  Suspense,
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+} from "react";
+import { createRoot } from "react-dom/client";
+import { DateTime } from "luxon";
+import {
+  CalendarDays,
+  CalendarClock,
+  CalendarCheck,
+  CalendarRange,
+  LayoutDashboard,
+  ListTodo,
+  Bell,
+  Network,
+  ChartNoAxesColumn,
+  Users,
+  History,
+  Settings,
+  PanelLeftClose,
+  Menu,
+  Plus,
+  LogOut,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  Clock3,
+  LockKeyhole,
+} from "lucide-react";
+import {
+  db,
+  api,
+  configured,
+  workspace,
+  admin,
+  type Workspace,
+  type EventRow,
+} from "./data";
+import { Mark, Field } from "./common";
+import Mfa from "./Mfa";
+import { cacheAgenda, clearAgenda } from "./offline";
+import "./style.css";
+const Calendar = lazy(() => import("./Calendar")),
+  Operations = lazy(() => import("./Operations")),
+  EventForm = lazy(() => import("./EventForm"));
+const menus = [
+  ["Dashboard", LayoutDashboard],
+  ["Calendar", CalendarDays],
+  ["Today", CalendarCheck],
+  ["Upcoming Events", CalendarClock],
+  ["Forecast Events", CalendarRange],
+  ["Tasks", ListTodo],
+  ["Notifications", Bell],
+  ["Branches", Network],
+  ["Reports", ChartNoAxesColumn],
+  ["User Management", Users],
+  ["Audit Logs", History],
+  ["Settings", Settings],
+] as const;
+const path = (s: string) =>
+  s === "Agenda" ? "/agenda" : "/" + s.toLowerCase().replaceAll(" ", "-");
+const getPage = (pathname: string) =>
+  menus.find(([s]) => path(s) === pathname)?.[0] || "Agenda";
+const queries = new QueryClient({
+  defaultOptions: { queries: { retry: 1, gcTime: 60000 } },
+});
+function Login() {
+  const { register, handleSubmit } = useForm<{
+    username: string;
+    password: string;
+    remember: boolean;
+  }>({ defaultValues: { remember: true } });
+  const [show, setShow] = useState(false),
+    [error, err] = useState(""),
+    [busy, wait] = useState(false);
+  async function login(f: {
+    username: string;
+    password: string;
+    remember: boolean;
+  }) {
+    err("");
+    wait(true);
+    try {
+      if (!configured)
+        throw Error(
+          "Configure the workspace connection in the local environment.",
+        );
+      localStorage.setItem("remember", f.remember ? "yes" : "no");
+      const tokens = await api("login", {
+        username: f.username,
+        password: f.password,
+      });
+      const { error } = await db.auth.setSession(tokens);
+      if (error) throw error;
+    } catch (e) {
+      err((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  const now = DateTime.now().setZone("Asia/Dhaka");
+  return (
+    <main className="login">
+      <section className="cover">
+        <div className="brand">
+          <Mark /> UEMS
+        </div>
+        <div className="cover-body">
+          <div className="calendar-stamp">
+            <span>{now.toFormat("LLLL")}</span>
+            <b>{now.toFormat("dd")}</b>
+            <small>{now.toFormat("cccc")}</small>
+          </div>
+          <h1>
+            Unified Event
+            <br />
+            Management System
+          </h1>
+          <p>
+            Your organizational calendar, tasks and reminders in one workspace.
+          </p>
+        </div>
+        <div className="cover-bottom select-none">
+          <CalendarRange size={17} /> Organizational workspace
+        </div>
+      </section>
+      <section className="signin">
+        <form onSubmit={handleSubmit(login)}>
+          <Mark />
+          <h2>Sign in</h2>
+          <p>Enter your organizational account details.</p>
+          <Field name="Username">
+            <input
+              autoFocus
+              required
+              {...register("username", { required: true })}
+              autoComplete="username"
+              placeholder="Your username"
+              spellCheck={false}
+            />
+          </Field>
+          <Field name="Password">
+            <span className="pass">
+              <input
+                {...register("password", { required: true })}
+                required
+                autoComplete="current-password"
+                type={show ? "text" : "password"}
+                placeholder="Your password"
+              />
+              <button
+                type="button"
+                className="icon"
+                aria-label={show ? "Hide password" : "Show password"}
+                onClick={() => setShow(!show)}
+              >
+                {show ? <EyeOff /> : <Eye />}
+              </button>
+            </span>
+          </Field>
+          <label className="remember">
+            <input {...register("remember")} type="checkbox" /> Keep me signed
+            in on this device
+          </label>
+          {error && <p role="alert">{error}</p>}
+          <button className="primary" disabled={busy}>
+            {busy ? "Signing in…" : "Sign in"} <ArrowRight size={18} />
+          </button>
+          <p className="assist">
+            <LockKeyhole size={17} /> For password assistance, contact your
+            organization administrator.
+          </p>
+        </form>
+      </section>
+    </main>
+  );
+}
+function Shell({ id }: { id: string }) {
+  const route = useLocation(),
+    navigate = useNavigate(),
+    page = getPage(route.pathname);
+  const [w, setW] = useState<Workspace | null>(null),
+    [day, setDay] = useState(() => {
+      const d = new URLSearchParams(location.search).get("day");
+      return d && /^\d{4}-\d{2}-\d{2}$/.test(d)
+        ? d
+        : DateTime.now().setZone("Asia/Dhaka").toISODate()!;
+    }),
+    [error, err] = useState(""),
+    [open, setOpen] = useState<EventRow | "new" | null>(null),
+    [side, sidebar] = useState(false),
+    [sync, lastSync] = useState(""),
+    [online, network] = useState(navigator.onLine);
+  const seq = useRef(0),
+    deepLink = useRef(new URLSearchParams(location.search).get("event"));
+  const refresh = useCallback(async () => {
+    const n = ++seq.current;
+    const date = DateTime.fromISO(day);
+    try {
+      const fetchWorkspace = () =>
+        queries.fetchQuery({
+          queryKey: ["workspace", id, day],
+          queryFn: () =>
+            workspace(
+              id,
+              date.startOf("month").minus({ days: 8 }).toUTC().toISO()!,
+              date.endOf("month").plus({ days: 40 }).toUTC().toISO()!,
+            ),
+          networkMode: "always",
+        });
+      const pending =
+        queries.getQueryState(["workspace", id, day])?.fetchStatus ===
+        "fetching";
+      let data = await fetchWorkspace();
+      if (pending && n === seq.current) data = await fetchWorkspace();
+      if (n === seq.current) {
+        setW(data);
+        if (deepLink.current) {
+          setOpen(data.events.find((e) => e.id === deepLink.current) || null);
+          deepLink.current = null;
+        }
+        void cacheAgenda(data).catch(() => {});
+        lastSync(new Date().toLocaleTimeString());
+        err("");
+      }
+    } catch (e) {
+      if (n === seq.current) {
+        setW(null);
+        setOpen(null);
+        err((e as Error).message);
+        if (navigator.onLine) void clearAgenda().catch(() => {});
+      }
+    }
+  }, [id, day]);
+  useEffect(() => {
+    void refresh();
+    const channel = db
+      .channel("workspace-" + id)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "revisions" },
+        () => void refresh(),
+      )
+      .subscribe((s) => {
+        if (s === "SUBSCRIBED") void refresh();
+      });
+    const timer = setInterval(() => void refresh(), 30000);
+    const net = () => {
+      network(navigator.onLine);
+      if (navigator.onLine) void refresh();
+      else {
+        ++seq.current;
+        setW(null);
+        setOpen(null);
+      }
+    };
+    window.addEventListener("online", net);
+    window.addEventListener("offline", net);
+    return () => {
+      ++seq.current;
+      clearInterval(timer);
+      void db.removeChannel(channel);
+      window.removeEventListener("online", net);
+      window.removeEventListener("offline", net);
+    };
+  }, [id, refresh]);
+  useEffect(
+    () => () => queries.removeQueries({ queryKey: ["workspace", id] }),
+    [id],
+  );
+  function go(s: string) {
+    navigate(path(s));
+    sidebar(false);
+    setOpen(null);
+    if (s === "Today" || s === "Agenda")
+      setDay(
+        DateTime.now()
+          .setZone(w?.org.timezone || "Asia/Dhaka")
+          .toISODate()!,
+      );
+  }
+  const allowed = (s: string) =>
+    ![
+      "Dashboard",
+      "Branches",
+      "Reports",
+      "User Management",
+      "Audit Logs",
+    ].includes(s) ||
+    (!!w &&
+      (admin(w.me) ||
+        (s === "Reports" && w.me.permissions.includes("report.view")) ||
+        (s === "User Management" && w.me.permissions.includes("user.manage")) ||
+        (s === "Audit Logs" && w.me.permissions.includes("audit.view")) ||
+        (s === "Branches" && w.me.permissions.includes("branch.manage"))));
+  const view = allowed(page) ? page : "Agenda",
+    cal = [
+      "Calendar",
+      "Agenda",
+      "Today",
+      "Upcoming Events",
+      "Forecast Events",
+    ].includes(view);
+  const unread=w?.unread??0;
+  async function logout() {
+    await clearAgenda().catch(() => {});
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration(),
+        sub = await reg?.pushManager?.getSubscription();
+      if (sub) {
+        await db.from("push_devices").delete().eq("endpoint", sub.endpoint);
+        await sub.unsubscribe();
+      }
+    } finally {
+      try {
+        await db.auth.signOut({ scope: "local" });
+      } finally {
+        queries.clear();
+        localStorage.removeItem("uems.auth");
+        sessionStorage.removeItem("uems.auth");
+        location.replace("/agenda");
+      }
+    }
+  }
+  return (
+    <div
+      className={"shell " + (side ? "side-open" : "")}
+      style={{ "--green": w?.org.color || "#174e3b" } as React.CSSProperties}
+    >
+      <aside>
+        <div className="brand">
+          {w?.org.logo ? (
+            <img src={w.org.logo} alt="Organization logo" />
+          ) : (
+            <Mark />
+          )}
+          <span>UEMS</span>
+        </div>
+        <div className="org">{w?.org.name || "Organizational workspace"}</div>
+        <nav>
+          {menus
+            .filter(([s]) => allowed(s))
+            .map(([s, Icon]) => (
+              <button
+                key={s}
+                className={
+                  view === s || (s === "Today" && view === "Agenda")
+                    ? "selected"
+                    : ""
+                }
+                onClick={() => go(s)}
+              >
+                <Icon size={18} />
+                {s}
+                {s === "Notifications" && unread > 0 && <small>{unread}</small>}
+              </button>
+            ))}
+        </nav>
+        <button className="logout" onClick={() => void logout()}>
+          <LogOut size={17} /> Sign out
+        </button>
+      </aside>
+      <div className="content">
+        <header className="top">
+          <button
+            className="icon"
+            aria-label="Toggle sidebar"
+            onClick={() => sidebar(!side)}
+          >
+            {side ? <PanelLeftClose /> : <Menu />}
+          </button>
+          <span>{w?.org.name || "UEMS"}</span>
+          <div>
+            <button
+              aria-label={"Notifications, " + unread + " unread"}
+              className="icon"
+              onClick={() => go("Notifications")}
+            >
+              <Bell size={19} />
+              {unread > 0 && <i />}
+            </button>
+            <button
+              className="avatar"
+              onClick={() => go("Settings")}
+              aria-label="Profile settings"
+            >
+              {w?.me.display_name
+                .split(" ")
+                .map((s) => s[0])
+                .slice(0, 2)
+                .join("") || "•"}
+            </button>
+          </div>
+        </header>
+        <main className="workspace">
+          <div className="page-title">
+            <div>
+              <small>
+                <Clock3 size={14} /> {w?.org.timezone || "Asia/Dhaka"}
+              </small>
+              <h1>{view === "Agenda" ? "Your agenda" : view}</h1>
+            </div>
+            {w && cal && w.me.role !== "viewer" && (
+              <button className="primary" onClick={() => setOpen("new")}>
+                <Plus size={18} /> New event
+              </button>
+            )}
+          </div>
+          {!online && (
+            <p role="status">
+              Offline · Last synchronized {sync || "before this session"} ·{" "}
+              <a href="/offline.html">Open offline agenda</a>
+            </p>
+          )}
+          {error && (
+            <p role="alert">
+              {error} <button onClick={() => void refresh()}>Retry</button>
+            </p>
+          )}
+          <Suspense fallback={<p>Loading workspace…</p>}>
+            {w ? (
+              cal ? (
+                <Calendar
+                  key={view + route.search}
+                  w={w}
+                  day={day}
+                  setDay={setDay}
+                  page={view}
+                  open={setOpen}
+                  refresh={refresh}
+                />
+              ) : (
+                <Operations
+                  key={view + route.search}
+                  w={w}
+                  page={view}
+                  refresh={refresh}
+                  open={setOpen}
+                />
+              )
+            ) : !error && online ? (
+              <p aria-busy="true">Synchronizing workspace…</p>
+            ) : null}
+            {open &&
+              w &&
+              (open === "new" || w.events.some((e) => e.id === open.id)) && (
+                <EventForm
+                  w={w}
+                  key={open === "new" ? "new" : open.id}
+                  event={
+                    open === "new"
+                      ? undefined
+                      : w.events.find((e) => e.id === open.id)
+                  }
+                  date={day}
+                  close={() => setOpen(null)}
+                  refresh={refresh}
+                />
+              )}
+          </Suspense>
+        </main>
+      </div>
+      {w && w.me.role !== "viewer" && (
+        <details className="fab">
+          <summary aria-label="Create">
+            <Plus />
+          </summary>
+          <button
+            onClick={(e) => {
+              e.currentTarget.parentElement?.removeAttribute("open");
+              setOpen("new");
+            }}
+          >
+            Create event
+          </button>
+          {(admin(w.me) ||
+            w.me.role === "editor" ||
+            w.me.permissions.includes("task.create")) && (
+            <button
+              onClick={(e) => {
+                e.currentTarget.parentElement?.removeAttribute("open");
+                navigate("/tasks?create=1");
+              }}
+            >
+              Create task
+            </button>
+          )}
+        </details>
+      )}
+      <nav className="mobile-nav">
+        {menus
+          .filter(([s]) =>
+            ["Calendar", "Tasks", "Notifications", "Settings"].includes(s),
+          )
+          .map(([s, I]) => (
+            <button key={s} onClick={() => go(s)}>
+              <I size={19} />
+              {s}
+            </button>
+          ))}
+      </nav>
+    </div>
+  );
+}
+function Gate({ id }: { id: string }) {
+  const [gate, set] = useState("loading");
+  useEffect(() => {
+    void db.auth.mfa
+      .getAuthenticatorAssuranceLevel()
+      .then(({ data, error }) =>
+        set(
+          error
+            ? "error"
+            : data?.nextLevel === "aal2" && data.currentLevel !== "aal2"
+              ? "challenge"
+              : "ready",
+        ),
+      );
+  }, [id]);
+  return gate === "ready" ? (
+    <Shell id={id} />
+  ) : (
+    <main className="workspace">
+      {gate === "challenge" ? (
+        <Mfa challenge done={() => set("ready")} />
+      ) : (
+        <p>
+          {gate === "error"
+            ? "Account verification unavailable."
+            : "Verifying session…"}
+        </p>
+      )}
+      <button onClick={() => void db.auth.signOut({ scope: "local" })}>
+        Sign out
+      </button>
+    </main>
+  );
+}
+function App() {
+  const [id, setId] = useState<string | null | undefined>();
+  useEffect(() => {
+    const { data } = db.auth.onAuthStateChange((event, s) => {
+      if (event === "SIGNED_OUT" || !s) {
+        queries.clear();
+        void clearAgenda().catch(() => {});
+      }
+      setId(s?.user.id || null);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+  return id === undefined ? (
+    <main className="loading">Opening UEMS…</main>
+  ) : id ? (
+    <Gate key={id} id={id} />
+  ) : (
+    <Login />
+  );
+}
+document.body.dataset.theme = localStorage.getItem("theme") || "light";
+createRoot(document.getElementById("root")!).render(
+  <BrowserRouter>
+    <App />
+  </BrowserRouter>,
+);
+if ("serviceWorker" in navigator)
+  window.addEventListener(
+    "load",
+    () => void navigator.serviceWorker.register("/sw.js"),
+  );

@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+supabase/.temp/
+supabase/.branches/
+playwright-report/
+test-results/
+*.log
+android-widget/.gradle/
+android-widget/build/
+android-widget/app/build/
+android-widget/local.properties
+android-widget/.kotlin/

@@ -1,0 +1,25 @@
+# UEMS Agenda for Android
+
+This Kotlin companion provides a Jetpack Glance home-screen widget. It calls the same organization's HTTPS account service. Settings generates a read-only pairing code with a seven-day lifetime. PostgreSQL stores its SHA-256 fingerprint. The Android app encrypts the code with an Android Keystore AES-GCM key. The backend rechecks active organization, account and event audience for every fetch.
+
+## Build and test
+
+Use JDK 17 or 21 and Android SDK platform 35. Set ANDROID_HOME or configure sdk.dir in a private local.properties file. From this directory:
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug
+```
+
+The release review ran debug and release lint, JVM tests and APK assembly. The widget excludes its pairing preferences from Android cloud backup and device transfer. See [the readiness report](../docs/READINESS_REVIEW.md) for the device acceptance checks.
+
+The debug APK is app/build/outputs/apk/debug/app-debug.apk. For a managed rollout create an organization-signed release build through your normal Android signing process.
+
+## Pair a device
+
+1. Install the companion on Android 8 or later using your organization's device management or a test-device installation.
+2. Sign in to the HTTPS web workspace and open Settings → Android agenda widget → Generate pairing code.
+3. Open UEMS Agenda on Android. Enter the workspace HTTPS origin and the code, then choose Pair widget.
+4. Long-press the launcher, choose Widgets and add UEMS Agenda. Tap Refresh to fetch up to four authorized events in the next seven days. Tap an event to open the web details. The browser may ask for its own organizational sign-in.
+5. Use Revoke widget in web Settings to invalidate the code. Disconnect in the companion to clear local pairing and refresh the launcher. Re-pair after expiry.
+
+Android controls update scheduling. The receiver requests periodic updates at thirty-minute intervals. Contents rendered by a launcher can remain visible until the next update. Place widgets only on approved personal devices. Physical launcher behavior is part of device acceptance.

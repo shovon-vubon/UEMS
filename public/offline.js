@@ -1,0 +1,70 @@
+const user =
+  sessionStorage.getItem("offline-user") ||
+  localStorage.getItem("offline-user");
+function sessionExpiry() {
+  try {
+    const session = JSON.parse(
+      localStorage.getItem("uems.auth") ||
+        sessionStorage.getItem("uems.auth") ||
+        "null",
+    );
+    return session?.user?.id === user ? Number(session.expires_at) * 1000 : 0;
+  } catch {
+    return 0;
+  }
+}
+function hideExpired() {
+  if (
+    !user ||
+    Date.now() >= sessionExpiry() ||
+    user !==
+      (sessionStorage.getItem("offline-user") ||
+        localStorage.getItem("offline-user"))
+  ) {
+    document.querySelector("ul").replaceChildren();
+    document.querySelector("#synced").textContent = "";
+    return true;
+  }
+  return false;
+}
+window.addEventListener("storage", hideExpired);
+window.addEventListener("pageshow", hideExpired);
+document.addEventListener("visibilitychange", hideExpired);
+if (user && !hideExpired()) {
+  const request = indexedDB.open("uems-calendar", 1);
+  request.onupgradeneeded = () => request.result.createObjectStore("agenda");
+  request.onsuccess = () => {
+    const db = request.result;
+    const tx = db.transaction("agenda", "readwrite"),
+      s = tx.objectStore("agenda"),
+      r = s.get(user);
+    r.onsuccess = () => {
+      const snapshot = r.result;
+      if (hideExpired() || !snapshot || snapshot.until <= Date.now()) {
+        s.delete(user);
+        return;
+      }
+      const text = document.querySelector("#synced");
+      text.textContent =
+        "Last synchronized " + new Date(snapshot.synced).toLocaleString();
+      for (const item of snapshot.entries) {
+        const li = document.createElement("li");
+        li.textContent =
+          new Date(item.start).toLocaleString(undefined, {
+            timeZone: snapshot.zone,
+          }) +
+          " · " +
+          item.title;
+        document.querySelector("ul").appendChild(li);
+      }
+      setTimeout(
+        () => location.reload(),
+        Math.min(
+          86400000,
+          Math.min(snapshot.until, sessionExpiry()) - Date.now(),
+        ),
+      );
+    };
+    tx.oncomplete = () => db.close();
+  };
+}

@@ -1,0 +1,13 @@
+.git
+.env
+.env.*
+node_modules
+dist
+test-results
+*.log
+supabase/.temp
+supabase/.branches
+
+android-widget
+tests
+playwright-report

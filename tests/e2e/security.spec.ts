@@ -1,0 +1,94 @@
+import { test, expect } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
+import { createHmac, randomBytes } from "node:crypto";
+function totp(secret: string) {
+  let bits = "";
+  for (const c of secret.replace(/=+$/, ""))
+    bits += "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+      .indexOf(c)
+      .toString(2)
+      .padStart(5, "0");
+  const key = Buffer.from(bits.match(/.{8}/g)!.map((v) => parseInt(v, 2)));
+  const t = Buffer.alloc(8);
+  t.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  const h = createHmac("sha1", key).update(t).digest(),
+    i = h[19] & 15;
+  return ((h.readUInt32BE(i) & 0x7fffffff) % 1000000)
+    .toString()
+    .padStart(6, "0");
+}
+test("TOTP protects direct data reads and widget access can be revoked", async ({
+  request,
+}, info) => {
+  test.skip(
+    info.project.name === "mobile",
+    "Provider checks run once per project.",
+  );
+  const url = process.env.VITE_SUPABASE_URL!,
+    key = process.env.VITE_SUPABASE_ANON_KEY!;
+  if (!["127.0.0.1", "localhost"].includes(new URL(url).hostname))
+    throw Error("Requires a local test project.");
+  const client = () =>
+      createClient(url, key, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      }),
+    a = client(),
+    b = client();
+  async function login(username: string, password: string) {
+    const r = await request.post("/api/login", {
+      data: { username, password },
+    });
+    expect(r.status()).toBe(200);
+    return r.json();
+  }
+  const root = await login(
+    process.env.ADMIN_USERNAME!,
+    process.env.ADMIN_PASSWORD!,
+  );
+  const username = "mfa." + Date.now().toString(36),
+    password = randomBytes(24).toString("hex");
+  const account = await request.post("/api/accounts", {
+    headers: { Authorization: "Bearer " + root.access_token },
+    data: {
+      username,
+      display_name: "Authenticator test",
+      role: "viewer",
+      password,
+    },
+  });
+  expect(account.status()).toBe(201);
+  const { id } = await account.json();
+  try {
+    await a.auth.setSession(await login(username, password));
+    await b.auth.setSession(await login(username, password));
+    const factor = await a.auth.mfa.enroll({ factorType: "totp" });
+    expect(factor.error?.message).toBeUndefined();
+    const verified = await a.auth.mfa.challengeAndVerify({
+      factorId: factor.data!.id,
+      code: totp(factor.data!.totp.secret),
+    });
+    expect(verified.error?.message).toBeUndefined();
+    const restricted = await b.from("events").select("id");
+    expect(restricted.error).toBeNull();
+    expect(restricted.data).toEqual([]);
+    const publicEvents = await a.from("events").select("id").limit(1);
+    expect(publicEvents.data?.length).toBe(1);
+    const pair = await a.rpc("pair_widget");
+    expect(pair.error).toBeNull();
+    const headers = { Authorization: "Bearer " + pair.data };
+    const r = await request.post("/api/widget", { headers, data: {} });
+    expect(r.status()).toBe(200);
+    expect(Array.isArray((await r.json()).events)).toBe(true);
+    await a.rpc("revoke_widget");
+    expect(
+      (await request.post("/api/widget", { headers, data: {} })).status(),
+    ).toBe(403);
+  } finally {
+    const service = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+      auth: { persistSession: false },
+    });
+    await service.auth.admin.deleteUser(id);
+    await a.auth.signOut();
+    await b.auth.signOut();
+  }
+});
