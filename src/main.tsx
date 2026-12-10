@@ -40,6 +40,7 @@ import {
   db,
   api,
   configured,
+  capability,
   rows,
   workspace,
   admin,
@@ -53,6 +54,8 @@ import "./style.css";
 const Calendar = lazy(() => import("./Calendar")),
   Operations = lazy(() => import("./Operations")),
   EventForm = lazy(() => import("./EventForm"));
+const AdminPortal = lazy(() => import("./admin/AdminPortal"));
+const adminPages = ["Dashboard","Branches","User Management","Reports","Audit Logs","Roles","Records","Organization"];
 const menus = [
   ["Dashboard", LayoutDashboard],
   ["Calendar", CalendarDays],
@@ -66,11 +69,14 @@ const menus = [
   ["User Management", Users],
   ["Audit Logs", History],
   ["Settings", Settings],
+  ["Roles", Users],
+  ["Records", ListTodo],
+  ["Organization", Settings],
 ] as const;
 const path = (s: string) =>
-  s === "Agenda" ? "/agenda" : "/" + s.toLowerCase().replaceAll(" ", "-");
+  s === "Agenda" ? "/agenda" : (adminPages.includes(s) ? "/admin/" : "/") + s.toLowerCase().replaceAll(" ", "-");
 const getPage = (pathname: string) =>
-  menus.find(([s]) => path(s) === pathname)?.[0] || "Agenda";
+  pathname === "/" ? "Calendar" : menus.find(([s]) => path(s) === pathname || path(s).replace("/admin/","/") === pathname)?.[0] || (pathname === "/admin" ? "Dashboard" : "Agenda");
 const queries = new QueryClient({
   defaultOptions: { queries: { retry: 1, gcTime: 60000 } },
 });
@@ -285,20 +291,16 @@ function Shell({ id }: { id: string }) {
       );
   }
   const allowed = (s: string) =>
-    ![
-      "Dashboard",
-      "Branches",
-      "Reports",
-      "User Management",
-      "Audit Logs",
-    ].includes(s) ||
-    (!!w &&
-      (admin(w.me) ||
-        (s === "Reports" && w.me.permissions.includes("report.view")) ||
-        (s === "User Management" && w.me.permissions.includes("user.manage")) ||
-        (s === "Audit Logs" && w.me.permissions.includes("audit.view")) ||
-        (s === "Branches" && w.me.permissions.includes("branch.manage"))));
-  const view = allowed(page) ? page : "Agenda",
+    !adminPages.includes(s) || (!!w && (
+      (s === "Roles" && w.v2 && admin(w.me)) ||
+      (s === "Records" && w.v2 && (capability(w,"records.write") || capability(w,"records.review"))) ||
+      (["Dashboard","Organization"].includes(s) && admin(w.me)) ||
+      (s === "Reports" && capability(w,"report.view")) ||
+      (s === "User Management" && capability(w,"user.manage")) ||
+      (s === "Audit Logs" && capability(w,"audit.view")) ||
+      (s === "Branches" && capability(w,"branch.manage"))));
+  const firstAdmin = adminPages.find(allowed);
+  const view = route.pathname === "/admin" && firstAdmin ? firstAdmin : allowed(page) ? page : "Agenda",
     cal = [
       "Calendar",
       "Agenda",
@@ -306,6 +308,7 @@ function Shell({ id }: { id: string }) {
       "Upcoming Events",
       "Forecast Events",
     ].includes(view);
+  const portal = adminPages.includes(view);
   const unread=w?.unread??0;
   const swipeStart = useRef<{ id: number; x: number; y: number } | null>(null);
   const menuToggle = useRef<HTMLButtonElement>(null);
@@ -370,9 +373,10 @@ function Shell({ id }: { id: string }) {
           )}
         </div>
         <div className="org">{w?.org.name || "Organizational workspace"}</div>
-        <nav>
+        <nav aria-label={portal ? "Administration" : "Staff navigation"}>
+          {portal && <button onClick={() => go("Calendar")}>Return to calendar</button>}
           {menus
-            .filter(([s]) => allowed(s))
+            .filter(([s]) => allowed(s) && (portal ? adminPages.includes(s) : ["Calendar","Tasks","Notifications","Settings"].includes(s)))
             .map(([s, Icon]) => (
               <button
                 key={s}
@@ -388,6 +392,7 @@ function Shell({ id }: { id: string }) {
                 {s === "Notifications" && unread > 0 && <small>{unread}</small>}
               </button>
             ))}
+          {!portal && firstAdmin && <button onClick={()=>go(firstAdmin)}>Administration</button>}
         </nav>
         <button className="logout" onClick={() => void logout()}>
           <LogOut size={17} /> Sign out
@@ -404,7 +409,7 @@ function Shell({ id }: { id: string }) {
           >
             {side ? <PanelLeftClose /> : <Menu />}
           </button>
-          <span>{w?.org.name || "11 Inf Div HQ"}</span>
+          <span>{portal ? "Administration" : (w?.org.name || "11 Inf Div HQ")}</span>
           <div>
             <ThemeSwitch />
             <button
@@ -465,7 +470,7 @@ function Shell({ id }: { id: string }) {
                   open={setOpen}
                   refresh={refresh}
                 />
-              ) : (
+              ) : portal ? <AdminPortal key={view+route.search} page={view} w={w} refresh={refresh} open={setOpen}/> : (
                 <Operations
                   key={view + route.search}
                   w={w}
@@ -503,7 +508,7 @@ function Shell({ id }: { id: string }) {
           )}
         </main>
       </div>
-      {w && w.me.role !== "viewer" && (
+      {w && !portal && w.me.role !== "viewer" && (
         <details className="fab">
           <summary aria-label="Create">
             <Plus />
@@ -518,7 +523,7 @@ function Shell({ id }: { id: string }) {
           </button>
           {(admin(w.me) ||
             w.me.role === "editor" ||
-            w.me.permissions.includes("task.create")) && (
+            capability(w,"task.create")) && (
             <button
               onClick={(e) => {
                 e.currentTarget.parentElement?.removeAttribute("open");
@@ -530,10 +535,11 @@ function Shell({ id }: { id: string }) {
           )}
         </details>
       )}
-      <nav className="mobile-nav">
+      <nav className="mobile-nav" aria-label={portal?"Administration shortcuts":"Staff shortcuts"}>
+        {portal && <button onClick={()=>go("Calendar")}><CalendarDays size={18}/>Calendar</button>}
         {menus
           .filter(([s]) =>
-            ["Calendar", "Tasks", "Notifications", "Settings"].includes(s),
+            portal ? ["Roles","Records","Audit Logs"].includes(s) && allowed(s) : ["Calendar", "Tasks", "Notifications", "Settings"].includes(s),
           )
           .map(([s, I]) => (
             <button key={s} onClick={() => go(s)}>

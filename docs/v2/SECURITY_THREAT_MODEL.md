@@ -1,0 +1,15 @@
+# Security and privacy threat model
+
+| Boundary and failure | Control | Residual risk / verification |
+|---|---|---|
+| Stolen or stale browser session | Live Supabase session, active profile/tenant, revocation ledger, configured AAL2 challenge/enrollment, clear on logout | A disconnected approved preview remains available until local expiry. Rehearse privileged recovery on the deployed provider. |
+| Forged role, scope or tenant | No ordinary assignment writes; administrator RPC, tenant composite keys, membership, validity dates, role ceiling and independent RLS checks | Concurrent revocation applies on subsequent database statements. Connected clients refetch on revision or polling. |
+| Audience membership mistaken for editing rights | Distinct audience and participant junctions, creator checks for private events, permission and destination checks in edit RPC | The V1 non-private administrator read rule is preserved; confirm tenant policy before real data onboarding. |
+| Role used to inspect private historical content | Creator-only history policies also require access to the current parent. Reviewers and auditors receive separate authorities. | Database operators and service-role holders remain trusted. Device/browser screenshots are outside server control. |
+| Untrusted form, stale browser or competing write | Server-side types, bounded values, field allowlists, version comparisons and row locks. No direct authenticated management table update bypass. | Trusted service-role changes require operational controls. Dynamic UI content uses normal React escaping. |
+| Reviewer approves own draft or silently rewrites it | Independent assigned reviewer, validated transitions, separate draft save, immutable history for ordinary callers | Category and reviewer are fixed at creation. Reassignment requires a future audited workflow. |
+| Abusive recurrence or costly history retrieval | Count limit 104, 20-year search horizon; immutable ordering per series; current parent access; capped history and record pages | Large historical audience/permission parity checks need a maintenance window. Offset pagination can shift during concurrent inserts. |
+| Sensitive payload or distribution leak | Content-free realtime signal, opaque push payload, caller-scoped widget result, public build allowlist, private configuration excluded from Git and images | External archive custody remains unverified. Web Push provider acceptance does not guarantee display or reading. |
+| Privileged SQL / background worker | Fixed search paths on application definer routines, explicit execute grants, isolated service key and recheck before push | Auth credential changes and SQL audit/session changes cross a service boundary. Reconcile partial failures. |
+
+Retain the production checks in SECURITY.md and docs/remediation/SECURITY_REVIEW.md. The ordinary client neither obtains a service key nor decides final authorization. No confidential data import, institutional deployment or credential rotation was performed.

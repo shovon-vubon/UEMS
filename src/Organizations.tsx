@@ -2,14 +2,14 @@ import { useEffect, useState } from "react";
 import { db, api, rows, type Workspace } from "./data";
 import { Field, Modal } from "./common";
 export default function Organizations({ w }: { w: Workspace }) {
-  const [list, set] = useState<{ id: string; name: string; active: boolean }[]>(
+  const [list, set] = useState<{ id: string; name: string; active: boolean; version:number }[]>(
       [],
     ),
     [form, show] = useState(false),
     [error, err] = useState("");
   async function load() {
     try {
-      set(await rows(db.rpc("list_organizations")));
+      set(await rows(db.rpc("organization_directory")));
     } catch (e) {
       err((e as Error).message);
     }
@@ -31,8 +31,8 @@ export default function Organizations({ w }: { w: Workspace }) {
                 if (!confirm("Change access for this organization?")) return;
                 try {
                   await rows(
-                    db.rpc("activate_organization", {
-                      target: o.id,
+                    db.rpc("set_organization_active", {
+                      item:o.id,expected_version:o.version,
                       enabled: !o.active,
                     }),
                   );

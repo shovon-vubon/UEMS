@@ -1,0 +1,5 @@
+# V1.1 baseline
+
+The clean starting revision is 863b5b1 on improvement/uems-stabilization. The 21 migrations end at 202612100003_input_integrity.sql. The effective schema combines Auth users, tenant-bound profiles, many branch memberships, inline permission arrays, versioned event/task RPCs, array audiences, finite materialized recurring events, a durable notification queue and metadata-only audit history.
+
+The twelve remediation documents under docs/remediation contain the original decisions and verification. V1.1 recorded 13 fixes, one deferred cross-service identity recovery issue, and two unconfirmed findings. Its last test run recorded 28 Vitest, 13 Playwright and two Android passes with four duplicate mobile cases skipped. Per-tenant privileged MFA, viewer restrictions, local credential exclusion, task version checks and device invalidation are present in source. Offline revocation, managed recovery, hardware push/launcher tests and prior archive custody remain deployment gates. No confirmed critical issue was listed. The fresh baseline commands and outcomes are in TEST_RESULTS.md.

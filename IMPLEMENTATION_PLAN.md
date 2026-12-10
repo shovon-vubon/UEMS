@@ -29,3 +29,7 @@
 The [follow-up review](docs/READINESS_REVIEW.md) covers PROJECT_SPECIFICATION.md. Migrations 016 through 018 follow the original fifteen. See the review for verification status and unresolved deployment requirements.
 
 The December 10 [Phase I engineering report](docs/remediation/FINAL_ENGINEERING_REPORT.md) and [verification results](docs/remediation/FINAL_TEST_RESULTS.md) supersede the historical counts above for the current stabilization branch.
+
+## Version 2.0
+
+See [V2 architecture](docs/v2/SYSTEM_ARCHITECTURE.md), [migration verification](docs/v2/MIGRATION_VERIFICATION.md) and [release evidence](docs/v2/TEST_RESULTS.md). The V2 migration sequence ends at 202612100013. The [V2.1 plan](docs/v2/V2_1_FEATURE_EXPANSION_PLAN.md) covers further authorized administrative expansion.

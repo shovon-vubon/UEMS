@@ -1,3 +1,4 @@
+import History from "./admin/History";
 import Dashboard from "./Dashboard";
 import { useState, type FormEvent } from "react";
 import { DateTime } from "luxon";
@@ -14,6 +15,7 @@ import {
   utc,
   local,
   admin,
+  capability,
   api,
   priorities,
   taskStatus,
@@ -37,6 +39,8 @@ export default function Operations({ w, page, refresh, open }: Props) {
     [filter, choose] = useState("All"),
     [id, select] = useState(""),
     [accountRole, setAccountRole] = useState("member"),
+    [baseVersion, setBaseVersion] = useState<number>(),
+    [personalTask,setPersonalTask]=useState(false),
     [taskVersion, setTaskVersion] = useState<number>(),
     [busy, wait] = useState(false);
   const task = w.tasks.find((t) => t.id === id);
@@ -69,7 +73,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
           description: v("description"),
           starts: v("starts") ? utc(v("starts"), zone) : null,
           due: utc(v("due"), zone),
-          assignee: v("person") || null,
+          assignee: personalTask ? w.me.id : v("person") || null,
           event_id: v("event") || null,
           priority: v("priority"),
           status: v("task_status"),
@@ -80,7 +84,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
             ? db.rpc("edit_task", { item: id, expected_version: taskVersion, patch })
             : db
                 .from("tasks")
-                .insert({ ...patch, org: w.me.org, branch: v("branch") }),
+                .insert({ ...patch, personal:personalTask, org: w.me.org, branch: v("branch") }),
         );
       }
       if (modal === "Branch") {
@@ -94,12 +98,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
         };
         return rows(
           id
-            ? db
-                .from("branches")
-                .update(body)
-                .eq("id", id)
-                .select("id")
-                .single()
+            ? db.rpc("edit_branch",{item:id,expected_version:baseVersion,patch:body})
             : db.from("branches").insert({ ...body, org: w.me.org }),
         );
       }
@@ -114,7 +113,8 @@ export default function Operations({ w, page, refresh, open }: Props) {
         };
         if (!id) return api("accounts", data);
         return rows(
-          db.rpc("edit_member", {
+          db.rpc("edit_membership", {
+            expected_version:baseVersion, position_name:v("designation"),
             person_id: id,
             full_name: data.display_name,
             account_role: data.role,
@@ -135,9 +135,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
         if (!DateTime.now().setZone(v("zone")).isValid)
           throw Error("Enter a valid IANA timezone.");
         return rows(
-          db
-            .from("organizations")
-            .update({
+          db.rpc("edit_organization",{item:w.org.id,expected_version:baseVersion,patch:{
               name: v("name"),
               timezone: v("zone"),
               color: v("color"),
@@ -146,14 +144,15 @@ export default function Operations({ w, page, refresh, open }: Props) {
               offline_minutes: Number(v("offline_minutes")),
               retention_days: Number(v("retention")),
               default_reminders: multi(f, "reminders").map(Number),
-            })
-            .eq("id", w.org.id).select("id").single(),
+            }}),
         );
       }
     });
   }
-  function launch(m: string, key = "") {
+  function launch(m: string, key = "", personal=false) {
     select(key);
+    setPersonalTask(personal || !!w.tasks.find(t=>t.id===key)?.personal);
+    setBaseVersion(m==="Account"?w.people.find(p=>p.id===key)?.version:m==="Branch"?w.branches.find(b=>b.id===key)?.version:w.org.version);
     if (m === "Account") setAccountRole(w.people.find((p) => p.id === key)?.role || "member");
     setTaskVersion(m === "Task" ? w.tasks.find((t) => t.id === key)?.version : undefined);
     setModal(m);
@@ -256,10 +255,11 @@ export default function Operations({ w, page, refresh, open }: Props) {
             </select>
             {(admin(w.me) ||
               w.me.role === "editor" ||
-              w.me.permissions.includes("task.create")) && (
+              capability(w,"task.create")) && (
               <button onClick={() => launch("Task")}>Assign task</button>
             )}
           </div>
+          {w.v2 && w.me.role!=="viewer" && <button onClick={()=>launch("Task","",true)}>New personal task</button>}
           {!list.length && <Empty>No tasks in this list.</Empty>}
           {list.map((t) => (
             <article key={t.id}>
@@ -274,11 +274,13 @@ export default function Operations({ w, page, refresh, open }: Props) {
                     ? w.people.find((p) => p.id === t.assignee)?.display_name || "Unknown user"
                     : w.branches.find((b) => b.id === t.branch)?.name || "Branch"}
                 </small>
+                {t.personal && <small>Personal task</small>}
                 {t.description}
+                {w.v2 && t.creator===w.me.id && <History domain="tasks" id={t.id} version={t.version}/>}
               </div>
-              {(admin(w.me) ||
+              {((t.personal && t.creator===w.me.id) || admin(w.me) ||
                 ((w.me.role === "editor" ||
-                  w.me.permissions.includes("task.update")) &&
+                  capability(w,"task.update",t.branch)) &&
                   w.members.some(
                     (m) => m.person === w.me.id && m.branch === t.branch,
                   ))) && (
@@ -465,9 +467,18 @@ export default function Operations({ w, page, refresh, open }: Props) {
             ))}
         </>
       )}
+      {page === "Organization" && <>{w.me.role === "super" && <Organizations w={w}/>}          {admin(w.me) && (
+            <article>
+              <strong>{w.org.name}</strong>
+              <button onClick={() => launch("Organization")}>
+                Organization settings
+              </button>
+            </article>
+          )}
+</>}
       {page === "Settings" && (
         <>
-          {w.me.role === "super" && <Organizations w={w} />}
+
           <Mfa done={refresh} />
           <Sessions zone={zone} />
           <WidgetPair />
@@ -514,14 +525,6 @@ export default function Operations({ w, page, refresh, open }: Props) {
               Test notification
             </button>
           </article>
-          {admin(w.me) && (
-            <article>
-              <strong>{w.org.name}</strong>
-              <button onClick={() => launch("Organization")}>
-                Organization settings
-              </button>
-            </article>
-          )}
           {w.org.offline_minutes > 0 && (
             <article>
               <div>
@@ -608,7 +611,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
                       .filter(
                         (b) =>
                           b.active &&
-                          (admin(w.me) ||
+                          (personalTask || admin(w.me) ||
                             w.members.some(
                               (m) => m.person === w.me.id && m.branch === b.id,
                             )),
@@ -621,7 +624,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
                   </select>
                 </Field>
                 <Field name="Assignee">
-                  <select name="person" defaultValue={task?.assignee || ""}>
+                  <select name="person" disabled={personalTask} defaultValue={personalTask ? w.me.id : task?.assignee || ""}>
                     <option value="">Branch members</option>
                     {users.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -746,6 +749,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
                     </Field>
                   </>
                 )}
+                {id && <Field name="Designation"><input name="designation" maxLength={120} defaultValue={person?.designation||""}/></Field>}
                 <Field name="Display name">
                   <input
                     name="name"

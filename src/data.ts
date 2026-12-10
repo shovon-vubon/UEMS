@@ -28,6 +28,8 @@ export const db = createClient(
   },
 );
 export type Person = {
+  designation: string | null;
+  version: number;
   id: string;
   org: string;
   username: string;
@@ -38,6 +40,7 @@ export type Person = {
   push_enabled: boolean;
 };
 export type Org = {
+  version: number;
   id: string;
   name: string;
   color: string;
@@ -49,6 +52,7 @@ export type Org = {
   default_visibility: string;
 };
 export type Branch = {
+  version: number;
   id: string;
   name: string;
   color: string;
@@ -83,6 +87,7 @@ export type EventRow = {
   offline_allowed: boolean;
 };
 export type Task = {
+  personal:boolean;
   version: number;
   id: string;
   title: string;
@@ -117,6 +122,8 @@ export type Audit = {
   occurred: string;
 };
 export type Workspace = {
+  scoped: {permission:string;branch:string|null}[];
+  v2: boolean;
   me: Person;
   org: Org;
   people: Person[];
@@ -156,7 +163,7 @@ export async function workspace(
   )) as Person;
   if (me?.role === "viewer") me.permissions = me.permissions.filter((r) => ["audit.view", "report.view", "report.export"].includes(r));
   if (!me?.active) throw Error("Account unavailable.");
-  const [org, people, branches, members, events, tasks, notices, audit, unread] =
+  const [org, people, branches, members, events, tasks, notices, audit, unread, scopedResult] =
     await Promise.all([
       rows(db.from("organizations").select("*").eq("id", me.org).single()),
       rows(db.from("profiles").select("*").order("display_name")),
@@ -189,7 +196,9 @@ export async function workspace(
           .range(offset, offset + 50),
       ) : [],
       rows(db.rpc("inbox_unread")),
+      db.rpc("my_scoped_permissions"),
     ]);
+  if (scopedResult.error && scopedResult.error.code !== "PGRST202") throw Error("Permission review unavailable.");
   if (!org) throw Error("Organization unavailable.");
   return {
     org,
@@ -200,17 +209,27 @@ export async function workspace(
     tasks,
     notices,
     unread,
+    scoped: scopedResult.data || [],
+    v2: !scopedResult.error,
     audit,
     me,
   } as Workspace;
 }
 export const admin = (p: Person) => ["super", "admin"].includes(p.role);
+export function capability(w: Workspace, right: string, branch?: string) {
+  if (branch && !w.branches.some(b=>b.id===branch && b.active)) return false;
+  if (admin(w.me)) return true;
+  const member = !branch || w.members.some(m => m.person === w.me.id && m.branch === branch);
+  return (member && w.me.permissions.includes(right)) ||
+    w.scoped.some(s => s.permission === right && (!branch || !s.branch || s.branch === branch));
+}
 export function editable(w: Workspace, e: EventRow) {
+  if (!w.branches.some(b=>b.id===e.branch && b.active)) return false;
   if (e.visibility === "Private")
     return e.creator === w.me.id && w.me.role !== "viewer";
   return (
     admin(w.me) ||
-    ((w.me.role === "editor" || w.me.permissions.includes("event.update")) &&
+    ((w.me.role === "editor" || capability(w,"event.update",e.branch)) &&
       w.members.some((m) => m.person === w.me.id && m.branch === e.branch))
   );
 }

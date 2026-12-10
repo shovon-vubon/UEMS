@@ -1,4 +1,7 @@
-import { useState, type FormEvent } from "react";
+import Lifecycle from "./calendar/Lifecycle";
+import History from "./admin/History";
+import RecurrenceFields from "./calendar/RecurrenceFields";
+import { useEffect, useState, type FormEvent } from "react";
 import { DateTime } from "luxon";
 import { Field, Modal } from "./common";
 import {
@@ -40,6 +43,27 @@ export default function EventForm({
     e?.visibility ||
       (w.me.role === "member" ? "Private" : w.org.default_visibility),
   );
+  const [vectors,setVectors] = useState<Record<string,Record<string,number>|null>>({});
+  const [ownerVersion,setOwnerVersion]=useState<number>();
+  const [owner,setOwner] = useState<string>();
+  useEffect(() => {
+    if (!w.v2 || !current) return;
+    let active=true;
+    void rows(db.from("event_responsibilities").select("person").eq("event_id",current.id).maybeSingle()).then(r=>{
+      if(active)setOwner((r as {person:string}|null)?.person || current.creator);
+    }).catch(()=>{if(active)err("Event responsibility unavailable.");});
+    return ()=>{active=false;};
+  },[w.v2,current?.id,current?.creator,current?.version]);
+  async function beginEdit() {
+    if (!current) return;
+    const snapshot=current;
+    if (snapshot.series_id && w.v2) {
+      const [Future,Series] = await Promise.all(["Future","Series"].map(scope_name=>
+        rows(db.rpc("series_versions",{item:snapshot.id,scope_name}))));
+      setVectors({Future,Series});
+    }
+    setBaseline(snapshot); vis(snapshot.visibility); setEdit(true);
+  }
   const can = !current || editable(w, current),
     branches = w.branches.filter(
       (b) =>
@@ -126,27 +150,21 @@ export default function EventForm({
         offline_allowed:
           visibility === "Organization" && f.has("offline_allowed"),
       };
-      if (!copy && e) return changeEvent(e, patch);
-      const count = Number(v("count") || 1),
-        step = Number(v("repeat"));
-      const series_id = step && count > 1 ? crypto.randomUUID() : null;
-      await rows(
-        db.from("events").insert(
-          Array.from({ length: step ? count : 1 }, (_, i) => ({
-            ...patch,
-            org: w.me.org,
-            series_id,
-            starts: DateTime.fromISO(starts, { zone })
-              .plus({ days: i * step })
-              .toUTC()
-              .toISO(),
-            ends: DateTime.fromISO(ends, { zone })
-              .plus({ days: i * step })
-              .toUTC()
-              .toISO(),
-          })),
-        ),
-      );
+      if (!copy && e) {
+        const scope = v("scope");
+        if (!scope || scope === "One") return changeEvent(e, patch);
+        if (vectors[scope]?.[e.id] !== e.version) throw Error("Event changed. Reopen its latest version.");
+        const delta=Object.fromEntries(Object.entries(patch).filter(([key,value]) => {
+          const old=e[key as keyof EventRow];
+          return key==="starts" || key==="ends" ? Date.parse(String(value)) !== Date.parse(String(old))
+            : JSON.stringify(value)!==JSON.stringify(old);
+        }));
+        if (Object.keys(delta).length) await rows(db.rpc("edit_event_series",{item:e.id,scope_name:scope,expected_versions:vectors[scope],patch:delta}));
+        return;
+      }
+      if (v("repeat")) {
+        await rows(db.rpc("create_event_series",{patch,frequency_name:v("repeat"),step_size:Number(v("interval")),days:f.getAll("weekday").map(Number),max_count:Number(v("count")),last_day:v("until")||null}));
+      } else await rows(db.from("events").insert({...patch,org:w.me.org}));
     });
   }
   return (
@@ -189,6 +207,14 @@ export default function EventForm({
           <p>
             Updated {stamp(e.updated, zone)} · version {e.version}
           </p>
+          {w.v2 && <Lifecycle event={e} editable={can} refresh={refresh}/>}
+          {w.v2 && e.creator===w.me.id && <History domain="events" id={e.id} version={e.version}/>}
+          {owner && <p>Responsible owner {w.people.find(p=>p.id===owner)?.display_name}</p>}
+          {can && w.v2 && owner && <details onToggle={ev=>{if(ev.currentTarget.open)setOwnerVersion(e.version);}}><summary>Change responsibility</summary>
+            <form onSubmit={ev=>{ev.preventDefault();const person_id=new FormData(ev.currentTarget).get("owner");
+              void act(()=>rows(db.rpc("set_event_owner",{item:e.id,expected_version:ownerVersion,person_id})),false);}}>
+              <Field name="Responsible owner"><select name="owner" defaultValue={owner}>{w.people.filter(p=>p.active).map(p=><option key={p.id} value={p.id}>{p.display_name}</option>)}</select></Field>
+              <button disabled={busy}>Assign responsibility</button></form></details>}
           <form
             onSubmit={(ev) => {
               ev.preventDefault();
@@ -212,11 +238,7 @@ export default function EventForm({
           {can && (
             <footer>
               <button
-                onClick={() => {
-                  setBaseline(current);
-                  vis(current!.visibility);
-                  setEdit(true);
-                }}
+                onClick={() => void act(beginEdit,false)}
               >
                 Edit
               </button>
@@ -263,6 +285,9 @@ export default function EventForm({
         </>
       ) : (
         <form onSubmit={save}>
+          {e?.series_id && !copy && <Field name="Apply edit to"><select name="scope"><option value="One">This occurrence</option>
+            {vectors.Future && <option value="Future">This and future occurrences</option>}{vectors.Series && <option value="Series">Entire series</option>}
+          </select></Field>}
           <Field name="Event title">
             <input
               name="title"
@@ -323,6 +348,7 @@ export default function EventForm({
               </select>
             </Field>
           </div>
+          <small>{visibility==="Private"?"Only you can view this event.":visibility==="Organization"?"Active members of your organization can view this event.":visibility==="Branch"?"Members of the owning branch and organization administrators can view this event.":"The selected audience and organization administrators can view this event."} Adding participants does not grant access.</small>
           {visibility === "Selected users" && (
             <Field name="Recipients">
               <select
@@ -444,26 +470,7 @@ export default function EventForm({
             <Field name="Additional reminder date and time">
               <input type="datetime-local" name="custom_reminder" />
             </Field>
-            {(!e || copy) && (
-              <div className="pair">
-                <Field name="Repeat">
-                  <select name="repeat">
-                    <option value="0">Once</option>
-                    <option value="1">Daily</option>
-                    <option value="7">Weekly</option>
-                  </select>
-                </Field>
-                <Field name="Occurrences">
-                  <input
-                    name="count"
-                    type="number"
-                    min="1"
-                    max="104"
-                    defaultValue="4"
-                  />
-                </Field>
-              </div>
-            )}
+            {(!e || copy) && <RecurrenceFields/>}
           </details>
           <footer>
             <button type="button" onClick={close}>

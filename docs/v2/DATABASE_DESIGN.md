@@ -1,0 +1,15 @@
+# Database design
+
+| Domain | V1.1 storage | V2 authority and invariants |
+|---|---|---|
+| Identity and membership | Auth user and one tenant-bound profile; current branch membership rows | Same Auth identity and profile IDs. Organization membership, primary role, normalized supplemental permissions and designation are projected transactionally from the compatible account interface. Branch membership periods preserve transfers. One active primary organization per profile remains supported. |
+| Authorization | Role string plus permissions applied across member branches | Catalog permissions, role mappings and dated assignments. The database resolves baseline rights and applicable grants for a subject and scope. The profile role remains the compatibility input for V1 protected account services. |
+| Event audience/attendance | Three UUID arrays and validation triggers | Three tenant-constrained junction tables. Stored reads use normalized audiences. The versioned event transaction maintains old input arrays and junctions atomically. A proposed edit is evaluated against its proposed audience before persistence. |
+| Event responsibility | Creator and owning branch | Creator stays immutable, branch placement remains versioned and responsibility can be delegated to an active viewer of the event. Absence of a delegation means creator responsibility. Delegation confers no edit or view grant. |
+| Calendar lifecycle | One status | Independent publication, scheduling and completion tuple plus compatibility status. Legacy projection columns describe the single-status interpretation. The independent tuple is in event_lifecycle. |
+| Recurrence | Flat finite occurrences with a grouping UUID | Tenant series rule, timezone and immutable occurrence anchors. Existing IDs remain the editable appointment and reminder targets. All affected versions are checked in a single group edit. |
+| Tasks | Versioned assigned task with optional event | Added personal task ownership. Personal tasks are creator-only, including against another tenant administrator. Shared tasks preserve branch/individual assignment. Both have private creator revision history. |
+| Administration | Shared settings screens and audit field names | Independent category and record tables, review assignment, snapshot revisions, owner-authorized restoration and versioned settings/account/branch transactions. |
+| Operations | Queue, attempts, retention, pairing, revisions | Original jobs and acknowledgements remain intact. New mutable domains advance tenant revisions. History cleanup shares the original retention job. |
+
+Composite foreign keys enforce tenant boundaries on new profile, branch, category, event, task and record references. Parent deletion cascades only into dependent link/history rows where retaining the child would preserve orphaned protected data. Role grants, historical branch relations and category links restrict deletion. Normal account departure uses deactivation. Bounded lists use stable ordering and a lookahead row. The catalog contains indexes, constraints and per-table RLS text. [Physical data dictionary](DATA_DICTIONARY.md)

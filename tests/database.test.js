@@ -266,3 +266,135 @@ it("rejects non-finite dates and prevents linking a task to an unreadable event"
   await expect(query("insert into tasks(org,branch,title,due) values($1,$2,'Date check','infinity')", [org,branch])).rejects.toThrow(/finite/);
   await expect(query("insert into tasks(org,branch,title,due,event_id) values($1,$2,'Link check',now()+interval '1 hour',$3)", [org,branch,privateEvent])).rejects.toThrow(/Linked event unavailable/);
 });
+
+it("scopes branch staff rights to an active assignment and preserves membership history", async () => {
+  await pg.exec("reset role");
+  const staff=crypto.randomUUID();
+  await query("insert into auth.users values($1)",[staff]);
+  await query("insert into auth.sessions values($1,$1,now())",[staff]);
+  await query("insert into profiles(id,org,username,display_name,role) values($1,$2,'scoped.staff','Scoped staff','member')",[staff,org]);
+  for (const b of [branch,second]) await query("insert into memberships values($1,$2,$3)",[org,b,staff]);
+  await user(admin);
+  const [a]=await query("select assign_role($1,'branch_staff',$2,now(),now()+interval '1 day') as id",[staff,branch]);
+  await expect(query("select assign_role($1,'admin',null,now(),null)",[staff])).rejects.toThrow(/Invalid role/);
+  await query("select assign_role($1,'branch_staff',$2,now()-interval '2 days',now()-interval '1 day')",[staff,second]);
+  await user(staff);
+  expect(await query("select branch from my_scoped_permissions() where permission='event.create'")).toEqual([{branch}]);
+  const insert = (b)=>query("insert into events(org,branch,title,starts,ends,visibility) values($1,$2,'Fictional orientation',now(),now()+interval '1 hour','Branch') returning id",[org,b]);
+  const [e]=await insert(branch);
+  await expect(insert(second)).rejects.toThrow();
+  await expect(query("select edit_event($1,1,'{}')",[privateEvent])).rejects.toThrow(/unavailable/);
+  await user(admin);
+  await query("select revoke_role($1)",[a.id]);
+  await user(staff);
+  await expect(query("select edit_event($1,1,'{}')",[e.id])).rejects.toThrow(/unavailable/);
+  await expect(insert(branch)).rejects.toThrow();
+  await pg.exec("reset role");
+  await query("delete from memberships where person=$1 and branch=$2",[staff,branch]);
+  expect(await query("select ended_at is not null as ended from branch_membership_history where person=$1 and branch=$2",[staff,branch])).toEqual([{ended:true}]);
+});
+
+it("normalizes audiences separately from participants and keeps prior versions creator-only",async()=>{
+  await user(admin);
+  const [e]=await query("insert into events(org,branch,title,starts,ends,visibility,audience,participants) values($1,$2,'Restricted draft',now(),now()+interval '1 hour','Selected users',array[$3::uuid],array[$4::uuid]) returning id",[org,branch,editor,inactive]);
+  expect(await query("select person from event_participants where event_id=$1",[e.id])).toEqual([{person:inactive}]);
+  await user(editor);
+  expect(await query("select id from events where id=$1",[e.id])).toHaveLength(1);
+  expect(await query("select version from events_history where parent_id=$1",[e.id])).toEqual([]);
+  await user(admin);
+  await query("select edit_event($1,1,jsonb_build_object('visibility','Private','audience','[]'::jsonb))",[e.id]);
+  expect(await query("select version from events_history where parent_id=$1 order by version",[e.id])).toEqual([{version:1},{version:2}]);
+  await user(editor);
+  expect(await query("select person from event_participants where event_id=$1",[e.id])).toEqual([]);
+  expect(await query("select id from events where id=$1",[e.id])).toEqual([]);
+});
+it("versions independent review decisions and denies cross-tenant record access",async()=>{
+  await user(admin);
+  const [category]=await query("insert into record_categories(org,name,requires_review) values($1,'Fictional guidance',true) returning id",[org]);
+  await query("select assign_role($1,'reviewer',null,now(),null)",[editor]);
+  const [r]=await query("select create_admin_record($1,'Office hours','Draft text',$2) id",[category.id,editor]);
+  const act=(version,name)=>query("select change_admin_record($1,$2,$3)",[r.id,version,name]);
+  await user(editor);
+  expect(await query("select id from admin_records where id=$1",[r.id])).toEqual([]);
+  await user(admin);
+  await act(1,"Submit");
+  await expect(act(2,"Approve")).rejects.toThrow(/unavailable/);
+  await user(outsider);
+  expect(await query("select id from admin_records where id=$1",[r.id])).toEqual([]);
+  await user(editor);
+  await expect(act(1,"Approve")).rejects.toThrow(/changed/);
+  await act(2,"Approve");
+  await user(admin);
+  await act(3,"Archive");
+  await act(4,"Restore");
+  expect(await query("select state,version from admin_records where id=$1",[r.id])).toEqual([{state:"Draft",version:5}]);
+  expect(await query("select version from admin_records_history where parent_id=$1",[r.id])).toHaveLength(5);
+  await expect(query("delete from admin_records_history where parent_id=$1",[r.id])).rejects.toThrow();
+});
+it("expands monthly dates without clipping and rolls back a stale multi-occurrence edit",async()=>{
+  await user(admin);
+  const patch={branch,title:"Fictional monthly review",starts:"2028-01-31T03:00:00Z",ends:"2028-01-31T04:00:00Z",visibility:"Organization"};
+  const [s]=await query("select create_event_series($1::jsonb,'Monthly',1,'{}',3,null) id",[JSON.stringify(patch)]);
+  const items=await query("select id,to_char(starts at time zone 'UTC','YYYY-MM-DD') as occurrence_day from events where series_id=$1 order by starts",[s.id]);
+  expect(items.map(x=>x.occurrence_day)).toEqual(["2028-01-31","2028-03-31","2028-05-31"]);
+  const versions=await query("select series_versions($1,'Future') v",[items[1].id]);
+  expect(Object.keys(versions[0].v)).toHaveLength(2);
+  await query("select edit_event($1,1,'{\"title\":\"Exception\"}')",[items[2].id]);
+  await expect(query("select edit_event_series($1,'Future',$2::jsonb,'{\"title\":\"Updated\"}')",[items[1].id,JSON.stringify(versions[0].v)])).rejects.toThrow(/changed/);
+  await query("select edit_event_series($1,'Future',series_versions($1,'Future'),'{\"priority\":\"Important\"}')",[items[1].id]);
+  expect(await query("select title,priority from events where series_id=$1 order by starts",[s.id])).toEqual([{title:patch.title,priority:"Normal"},{title:patch.title,priority:"Important"},{title:"Exception",priority:"Important"}]);
+});
+it("rejects stale organization and branch settings and keeps designation independent of grants",async()=>{
+  await user(admin);
+  const [b]=await query("select version from branches where id=$1",[branch]);
+  await query("select edit_branch($1,$2,'{\"description\":\"Fictional branch\"}')",[branch,b.version]);
+  await expect(query("select edit_branch($1,$2,'{}')",[branch,b.version])).rejects.toThrow(/changed/);
+  const [o]=await query("select version from organizations where id=$1",[org]);
+  await query("select edit_organization($1,$2,'{}')",[org,o.version]);
+  await expect(query("select edit_organization($1,$2,'{}')",[org,o.version])).rejects.toThrow(/changed/);
+});
+
+it("keeps publication, scheduling and outcome separate and appends restored revisions", async () => {
+  await user(admin);
+  const [e]=await query("insert into events(org,branch,title,starts,ends,visibility) values($1,$2,'Historical appointment',now()-interval '2 days',now()-interval '1 day','Private') returning id",[org,branch]);
+  expect(await query("select completion from event_lifecycle where event_id=$1",[e.id])).toEqual([{completion:"Unspecified"}]);
+  await query("select change_lifecycle($1,1,'Published','Tentative','Not completed')",[e.id]);
+  expect(await query("select snapshot->>'completion' as outcome from events_history where parent_id=$1 and version=2",[e.id])).toEqual([{outcome:"Not completed"}]);
+  await expect(query("select change_lifecycle($1,2,'Draft','Confirmed','Completed')",[e.id])).rejects.toThrow();
+  expect(await query("select version from events where id=$1",[e.id])).toEqual([{version:2}]);
+  const [c]=await query("insert into record_categories(org,name) values($1,'Fictional notes') returning id",[org]);
+  const [r]=await query("select create_admin_record($1,'First','Original text',null) id",[c.id]);
+  await query("select change_admin_record($1,1,'Save','Revised','Updated')",[r.id]);
+  await query("select restore_record_revision($1,2,1)",[r.id]);
+  expect(await query("select title,version,state from admin_records where id=$1",[r.id])).toEqual([{title:"First",version:3,state:"Draft"}]);
+  expect(await query("select version from admin_records_history where parent_id=$1",[r.id])).toHaveLength(3);
+});
+it("uses branch-local dates for weekly choices, annual leap days and bounded end dates",async()=>{
+  await user(admin);
+  const patch={branch,title:"Fictional recurring meeting",starts:"2028-02-29T04:30:00Z",ends:"2028-02-29T05:30:00Z"};
+  async function dates(freq,step,days,count,until) {
+    const [s]=await query("select create_event_series($1::jsonb,$2,$3,$4,$5,$6) id",[JSON.stringify(patch),freq,step,days,count,until]);
+    return (await query("select to_char(starts at time zone 'UTC','YYYY-MM-DD') as d from events where series_id=$1 order by starts",[s.id])).map(x=>x.d);
+  }
+  expect(await dates("Yearly",1,[],2,null)).toEqual(["2028-02-29","2032-02-29"]);
+  expect(await dates("Weekly",2,[2,4],10,"2028-03-15")).toEqual(["2028-02-29","2028-03-02","2028-03-14"]);
+  expect(await dates("Daily",2,[],4,"2028-03-02")).toEqual(["2028-02-29","2028-03-02"]);
+  await expect(dates("Daily",1,[],105,null)).rejects.toThrow(/Invalid recurrence/);
+});
+
+it("isolates self-owned tasks and restricts management writes to versioned operations",async()=>{
+  await pg.exec("reset role");
+  const staff={id:crypto.randomUUID()};
+  await query("insert into auth.users values($1)",[staff.id]);
+  await query("insert into auth.sessions values($1,$1,now())",[staff.id]);
+  await query("insert into profiles(id,org,username,display_name,role) values($1,$2,'personal.staff','Personal staff','member')",[staff.id,org]);
+  await user(staff.id);
+  const [t]=await query("insert into tasks(org,branch,title,due,personal,assignee) values($1,$2,'Personal appointment',now()+interval '2 days',true,$3) returning id",[org,branch,staff.id]);
+  await query("select edit_task($1,1,'{\"description\":\"My note\"}')",[t.id]);
+  await expect(query("select * from review_permissions($1,null)",[staff.id])).rejects.toThrow();
+  await user(admin);
+  expect(await query("select id from tasks where id=$1",[t.id])).toEqual([]);
+  expect(await query("select version from tasks_history where parent_id=$1",[t.id])).toEqual([]);
+  await expect(query("update branches set description='Unversioned' where id=$1",[branch])).rejects.toThrow(/permission/);
+  expect(await query("select allowed from review_permissions($1,$2) where code='event.update'",[staff.id,branch])).toEqual([{allowed:false}]);
+});

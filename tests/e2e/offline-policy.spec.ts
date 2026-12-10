@@ -45,7 +45,7 @@ test("a separate organization caches only approved titles on an opted-in device"
   });
   await db.auth.setSession(await login.json());
   expect(
-    (await db.from("organizations").update({ offline_minutes: 5 }).eq("id", id))
+    (await db.rpc("edit_organization",{item:id,expected_version:1,patch:{offline_minutes:5}}))
       .error,
   ).toBeNull();
   const b = await db

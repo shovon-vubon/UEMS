@@ -64,3 +64,9 @@ The [release readiness review](docs/READINESS_REVIEW.md) maps the supplied speci
 ## Phase I stabilization
 
 The [engineering report](docs/remediation/FINAL_ENGINEERING_REPORT.md) records task concurrency, privileged MFA rollout, viewer permissions, browser and widget corrections, and verification. Apply both [ordered migrations and rollout steps](docs/remediation/MIGRATION_NOTES.md) before starting the revised application against an existing database.
+
+## Version 2.0
+
+Staff use Calendar, Tasks, Notifications and Settings. Accounts with management or records permissions can open Administration and return to the calendar in the same session. Version 2.0 adds scoped roles, private tasks, recurrence series, lifecycle management, record reviews and protected revisions. Existing installations require the matching ordered migrations before the revised management clients can write.
+
+See the [V2 engineering report](docs/v2/FINAL_ENGINEERING_REPORT.md), [permission matrix](docs/v2/authorization/PERMISSION_MATRIX.md) and [upgrade procedure](docs/v2/MIGRATION_PLAN.md).

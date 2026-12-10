@@ -1,0 +1,13 @@
+# Version 2.1 feature expansion plan
+
+| Priority / module | Foundation to reuse | Design decision before implementation | Acceptance evidence |
+|---|---|---|---|
+| 1. Identity recovery | Existing Auth, scoped account API, revocation ledger, audit | Specify durable idempotency and reconciliation when one provider action succeeds and the next SQL action fails. | Crash/retry from each intermediate state; no duplicated accounts or surviving reset sessions. |
+| 2. Generic administrative registers | Categories, owner, reviewer, versioned lifecycle, private revisions | Agree typed per-category fields and permitted reviewer reassignment. Keep ordinary appointments independent. | Validate schema versions, tenant ownership, concurrent changes, reads after revocation and historical interpretation. |
+| 3. Report templates | Existing reports, bounded pages and capability catalog | Define a limited field/filter language and explicit export authority. | Match existing reports and enforce row-level restrictions on every source. |
+| 4. Generated documents and approved storage | Existing identity, audit and worker deployment | Approve retention, encrypted private storage, download-time authorization, job expiry and cancellation. | File revocation, deletion, interrupted jobs and cross-tenant denial. |
+| 5. Structured import | Tenant and branch IDs, normalized links, existing transaction validation | Define preview, mapping, idempotency key and error reporting before committing any batch. | Duplicate import, partial failure, unsupported relationship and retry tests using fictional fixtures. |
+| 6. Calendar interoperability | Series, anchors, exceptions and lifecycle tuple | Select supported interchange rules and timezone semantics before broadening recurrence. | Round-trip fixtures for month ends, DST, exclusions and split series. |
+| 7. Capacity and migration contraction | Catalog snapshot, parity SQL, restore and performance fixtures | Establish tenant SLOs; measure skew, RLS cost and job lag. Agree compatibility removal only after telemetry and explicit approval. | Upgrade from populated versions, sustained concurrency, authorization parity and off-host recovery drill. |
+
+New modules register a route and a purposeful catalog capability, use the existing principal and organization context, and expose versioned transactions for collaborative writes. Require an explicit record owner and current-parent history policy. Use content-free tenant revisions for refresh. Add background jobs or private storage only when the domain has an approved need; documents and files must never inherit public access accidentally.

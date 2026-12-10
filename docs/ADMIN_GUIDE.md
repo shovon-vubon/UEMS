@@ -11,3 +11,11 @@ Verify notifications on an actual device by installing the PWA, enrolling push i
 Super administrators can create organizations and their first administrator or suspend a different organization from Settings. Users with delegated user.manage can manage ordinary member and viewer accounts within their tenant. Review signed-in devices under Settings. Password reset and account deactivation revoke existing sessions.
 
 After a schedule change, use the acknowledgement report to inspect recipient jobs. A descriptive edit preserves pending reminder identities. Moving the event replaces the due times. Cancellation supersedes the pending reminders.
+
+## Version 2.0 administration
+
+Open Administration from the staff navigation. Roles lets a tenant administrator select a person, choose a supplemental role, set a validity period and choose a branch for Branch staff. Permission review checks effective capabilities in the selected scope. Revoke removes the selected assignment. Access from an independent applicable grant can remain.
+
+In Records, an organization administrator can create a category. Authors create drafts and publish ordinary categories directly. Review categories require a different eligible reviewer. Submit makes the record available to that reviewer, who can approve it or return it for editing. Archive removes a published record from active work; Restore returns it to Draft. Within a draft, restoring retained historical text creates another revision. Changing a designation in User Management has no effect on privileges.
+
+Organization settings and the technical organization directory are in Administration. For upgrade order, lost-factor procedures, service-role controls and deployment gates consult the V2 migration plan and the V1.1 MFA rollout notes.

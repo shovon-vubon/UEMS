@@ -13,3 +13,11 @@ On Android, open the HTTPS application in Chrome and choose **Install app** or *
 When offline, open the offline agenda. Only explicitly approved non-sensitive entries within the configured lifetime are available. Reconnect to make changes.
 
 The inbox shows your latest 500 due notifications. Mark all read includes all accessible due notifications. Offline access expires at the earlier of the local session expiry and the organization cache limit.
+
+## Version 2.0 staff workflow
+
+Calendar opens the ordinary workspace. Choose Tasks → New personal task for work visible only to you. Assigned shared work remains available under Tasks according to branch and account permissions. Use Settings for personal preferences, MFA and device pairing.
+
+For recurrence, expand Reminder and repeat settings, select a frequency, interval and maximum number of occurrences. A weekly rule can select weekdays; include the starting weekday. Repeat through sets an inclusive end date. A monthly appointment on the 31st skips months without that date. Open an occurrence and choose Edit to change just that occurrence; an authorized creator can also select future occurrences or the entire series. Reopen the series if another edit has changed its versions.
+
+The event details distinguish creator, responsible owner, participants, visibility and lifecycle. Responsibility and attendance do not grant editing rights. Authorized editors can change lifecycle explicitly. Your own recent revision summaries appear where you retain access.

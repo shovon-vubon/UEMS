@@ -1,0 +1,11 @@
+# Known limitations and deployment gates
+
+- A profile still has one active primary organization. Multiple branch memberships and different branch grants are supported. Switching among multiple organizational identities in one login requires a future tenant-context design.
+- V1 account APIs still accept compatibility role/permission inputs. Database projection and RLS enforce the effective model. The new subscription, history and series tables do not themselves grant extra record access. Retire legacy inputs only after all clients have migrated.
+- The recurrence subset supports daily, weekly, monthly and yearly frequency, interval, selected weekly days, a count and inclusive end date. It materializes at most 104 instances over 20 years. It does not import arbitrary iCalendar rule strings. Legacy series carry unknown rules; their observed starts establish stable ordering after upgrade.
+- The browser displays up to 25 recent versions per record. Creator access to older retained rows remains subject to database policy. Audit metadata and history have separate authorization. Generic record review uses a single designated reviewer and a fixed category workflow; reassignment and multi-stage approvals are future work.
+- Tasks/rosters still use the established workspace read path and Supabase row cap. Offset-based history and record pages can move during concurrent inserts. Performance evidence is from one synthetic tenant and a local host.
+- The organization MFA requirement remains operator-controlled so bootstrap and recovery can be rehearsed before enforcement. Service credentials and database operators are trusted. Cross-service Auth/SQL operations retain a partial-failure window.
+- A disconnected device can retain approved content until local expiry. Push provider acceptance has no guaranteed delivery time. Android launchers determine refresh timing. Physical PWA installation, display while suspended and managed-device revocation require hardware testing.
+- Same-cluster logical restores were verified. Off-host encrypted restore, fresh cluster roles, certificate trust, live identity-provider recovery and independent production security review remain release gates.
+- The existing application database was outside the V2 cutover. Deploy the matching migrations, frontend, API and worker together when upgrading it.
