@@ -31,7 +31,7 @@ internal class Device(context: Context) {
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
         }.generateKey()
     }
-    fun pair(address: String, code: String) {
+    fun pair(address: String, code: String) = synchronized(Device::class.java) {
         val origin = secureOrigin(address, BuildConfig.DEBUG)
         require(code.matches(Regex("[a-f0-9]{64}")))
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
@@ -44,6 +44,9 @@ internal class Device(context: Context) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(prefs.getString("iv", ""), Base64.DEFAULT)))
         return origin to String(cipher.doFinal(Base64.decode(prefs.getString("token", ""), Base64.DEFAULT)))
+    }
+    fun clearIfPaired(origin: String, token: String) = synchronized(Device::class.java) {
+        if (read() == (origin to token)) clear()
     }
     fun clear() { prefs.edit().clear().apply() }
 }

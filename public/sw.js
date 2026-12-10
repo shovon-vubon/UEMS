@@ -1,4 +1,4 @@
-const cacheName = "uems-public-v4";
+const cacheName = "uems-public-v5";
 self.addEventListener("install", (event) =>
   event.waitUntil(
     caches
@@ -53,7 +53,9 @@ self.addEventListener("push", (event) => {
   let id;
   try {
     id = event.data.json().id;
-  } catch {}
+  } catch {
+    id = undefined; // A payload-free push still opens the inbox.
+  }
   event.waitUntil(
     self.registration.showNotification("11 Inf Div HQ", {
       body: "You have a workspace notification. Open 11 Inf Div HQ to view details.",

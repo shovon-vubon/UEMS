@@ -2,6 +2,8 @@ import { BrowserRouter, useLocation, useNavigate } from "react-router";
 import { QueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import {
+  Component,
+  type ReactNode,
   lazy,
   Suspense,
   useState,
@@ -38,6 +40,7 @@ import {
   db,
   api,
   configured,
+  rows,
   workspace,
   admin,
   type Workspace,
@@ -71,6 +74,17 @@ const getPage = (pathname: string) =>
 const queries = new QueryClient({
   defaultOptions: { queries: { retry: 1, gcTime: 60000 } },
 });
+class WorkspaceBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    if (this.state.failed) return <main role="alert">The workspace could not be displayed. <button onClick={() => location.reload()}>Reload workspace</button></main>;
+    return this.props.children;
+  }
+}
+function storageWarning() {
+  console.warn("Device agenda storage is unavailable.");
+}
 function Login() {
   const { register, handleSubmit } = useForm<{
     username: string;
@@ -163,6 +177,10 @@ function Shell({ id }: { id: string }) {
   const route = useLocation(),
     navigate = useNavigate(),
     page = getPage(route.pathname);
+  const pageNumber = Number(new URLSearchParams(route.search).get("page"));
+  const offset = Number.isSafeInteger(pageNumber) && pageNumber > 0 && pageNumber <= 1000000
+    ? (pageNumber - 1) * 50 : 0;
+  const historyView = ["Audit Logs", "Notifications"].includes(page) ? page : "";
   const [w, setW] = useState<Workspace | null>(null),
     [day, setDay] = useState(() => {
       const d = new URLSearchParams(location.search).get("day");
@@ -183,17 +201,18 @@ function Shell({ id }: { id: string }) {
     try {
       const fetchWorkspace = () =>
         queries.fetchQuery({
-          queryKey: ["workspace", id, day],
+          queryKey: ["workspace", id, day, historyView, offset],
           queryFn: () =>
             workspace(
               id,
               date.startOf("month").minus({ days: 8 }).toUTC().toISO()!,
               date.endOf("month").plus({ days: 40 }).toUTC().toISO()!,
+              historyView, offset,
             ),
           networkMode: "always",
         });
       const pending =
-        queries.getQueryState(["workspace", id, day])?.fetchStatus ===
+        queries.getQueryState(["workspace", id, day, historyView, offset])?.fetchStatus ===
         "fetching";
       let data = await fetchWorkspace();
       if (pending && n === seq.current) data = await fetchWorkspace();
@@ -205,7 +224,7 @@ function Shell({ id }: { id: string }) {
             : data.events.find((e) => e.id === deepLink.current) || null);
           deepLink.current = null;
         }
-        void cacheAgenda(data).catch(() => {});
+        void cacheAgenda(data).catch(storageWarning);
         lastSync(new Date().toLocaleTimeString());
         err("");
       }
@@ -214,10 +233,10 @@ function Shell({ id }: { id: string }) {
         setW(null);
         setOpen(null);
         err((e as Error).message);
-        if (navigator.onLine) void clearAgenda().catch(() => {});
+        if (navigator.onLine) void clearAgenda().catch(storageWarning);
       }
     }
-  }, [id, day]);
+  }, [id, day, historyView, offset]);
   useEffect(() => {
     void refresh();
     const channel = db
@@ -303,7 +322,7 @@ function Shell({ id }: { id: string }) {
     return () => window.removeEventListener("keydown", escape);
   }, [side]);
   async function logout() {
-    await clearAgenda().catch(() => {});
+    await clearAgenda().catch(storageWarning);
     try {
       const reg = await navigator.serviceWorker?.getRegistration(),
         sub = await reg?.pushManager?.getSubscription();
@@ -475,6 +494,13 @@ function Shell({ id }: { id: string }) {
                 />
               )}
           </Suspense>
+          {w && historyView && (
+            <nav aria-label="History pages">
+              {offset > 0 && <button onClick={() => navigate("?page=" + offset / 50)}>Previous page</button>}
+              {(page === "Audit Logs" ? w.audit : w.notices).length > 50 &&
+                <button onClick={() => navigate("?page=" + (offset / 50 + 2))}>Next page</button>}
+            </nav>
+          )}
         </main>
       </div>
       {w && w.me.role !== "viewer" && (
@@ -522,24 +548,24 @@ function Shell({ id }: { id: string }) {
 function Gate({ id }: { id: string }) {
   const [gate, set] = useState("loading");
   useEffect(() => {
-    void db.auth.mfa
-      .getAuthenticatorAssuranceLevel()
-      .then(({ data, error }) =>
-        set(
-          error
-            ? "error"
-            : data?.nextLevel === "aal2" && data.currentLevel !== "aal2"
-              ? "challenge"
-              : "ready",
-        ),
-      );
+    let active = true;
+    async function check() {
+      const { data, error } = await db.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (error || !data) throw Error("Session unavailable");
+      if (data.currentLevel === "aal2") return "ready";
+      if (data.nextLevel === "aal2") return "challenge";
+      return (await rows(db.rpc("privileged_mfa_required"))) ? "enroll" : "ready";
+    }
+    void check().then((next) => { if (active) set(next); })
+      .catch(() => { if (active) set("error"); });
+    return () => { active = false; };
   }, [id]);
   return gate === "ready" ? (
     <Shell id={id} />
   ) : (
     <main className="workspace">
-      {gate === "challenge" ? (
-        <Mfa challenge done={() => set("ready")} />
+      {gate === "challenge" || gate === "enroll" ? (
+        <Mfa challenge={gate === "challenge"} done={() => set("ready")} />
       ) : (
         <p>
           {gate === "error"
@@ -559,7 +585,7 @@ function App() {
     const { data } = db.auth.onAuthStateChange((event, s) => {
       if (event === "SIGNED_OUT" || !s) {
         queries.clear();
-        void clearAgenda().catch(() => {});
+        void clearAgenda().catch(storageWarning);
       }
       setId(s?.user.id || null);
     });
@@ -575,7 +601,7 @@ function App() {
 }
 createRoot(document.getElementById("root")!).render(
   <BrowserRouter>
-    <App />
+    <WorkspaceBoundary><App /></WorkspaceBoundary>
   </BrowserRouter>,
 );
 if ("serviceWorker" in navigator)

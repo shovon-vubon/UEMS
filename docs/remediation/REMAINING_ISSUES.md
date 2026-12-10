@@ -1,0 +1,14 @@
+# Remaining issues and production gates
+
+| Item | Decision or limitation | Required owner/evidence |
+|---|---|---|
+| R02 rollout | Privileged MFA is available but disabled by default. The local enforcement test opted in a fictional organization. | Deployment operator and organization owner enroll recovery administrators, rehearse recovery and enable policy per tenant. |
+| R14 account workflows | Auth administration and application SQL cannot share one atomic transaction. Provisioning attempts compensating deletion. A password reset can succeed before session invalidation or audit finishes. | Identity team should design idempotent retries and reconciliation. Treat an interrupted reset as incomplete and verify session invalidation before closing it. |
+| R15 archive custody | No evidence establishes which private files were in a previously distributed archive. | Identify the original artifact and recipients; rotate exposed credentials under operator control if confirmed. |
+| Native behavior | A launcher controls repaint cadence. Browser push acceptance has no guaranteed display time. A disconnected device can retain an approved agenda until local expiry. | Test Android/iOS install, background push, OS permission changes, widget refresh, offline expiry, device replacement and release signing on managed hardware. |
+| Runtime scale | History uses offset paging; concurrent inserts can shift pages. Notification filters apply within the loaded page. Task and member inventories remain subject to the Supabase row cap. | Measure load with realistic tenants, then introduce cursor/query-specific pagination and shared rate limiting where justified. |
+| Transaction coverage | The automated task regression checks stale revisions. A separate two-connection PostgreSQL run confirmed that a competing writer waited and rejected its stale revision. Sustained contention is unmeasured. | Run concurrent connections and collect lock-wait and queue-lag distributions before setting throughput targets. |
+| Recovery and deployment | Logical restoration was rehearsed with fictional records using the same local PostgreSQL cluster and existing cluster roles. | Independently test encrypted off-host backups, full cluster roles, provider secrets, live Auth after restore, DNS/TLS, monitoring and recovery objectives. |
+| Assurance | JVM tests cover origin handling; launcher display and real Keystore lifecycle need device tests. TOTP recovery requires an operator rehearsal. Accessibility, service availability and dependency scanning need deployment-specific evidence. | Release owner records physical-device and independent security sign-off. |
+
+Apply the ordered migrations with the matching client before opening write traffic. The running pre-existing workspace database was deliberately kept separate from the verification fixture; its frontend requires the new migrations at local cutover too.

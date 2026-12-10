@@ -60,3 +60,7 @@ See [deployment](docs/DEPLOYMENT.md), [architecture](docs/ARCHITECTURE.md), [adm
 The complete source inventory is in [PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md). Android build and pairing instructions are in [the companion guide](android-widget/README.md). Live test scope and outstanding device checks are in [VERIFICATION.md](docs/VERIFICATION.md).
 
 The [release readiness review](docs/READINESS_REVIEW.md) maps the supplied specification to findings, fixes, test evidence and remaining production gates.
+
+## Phase I stabilization
+
+The [engineering report](docs/remediation/FINAL_ENGINEERING_REPORT.md) records task concurrency, privileged MFA rollout, viewer permissions, browser and widget corrections, and verification. Apply both [ordered migrations and rollout steps](docs/remediation/MIGRATION_NOTES.md) before starting the revised application against an existing database.

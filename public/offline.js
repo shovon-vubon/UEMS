@@ -8,15 +8,17 @@ function sessionExpiry() {
         sessionStorage.getItem("uems.auth") ||
         "null",
     );
-    return session?.user?.id === user ? Number(session.expires_at) * 1000 : 0;
+    const expiry = Number(session?.expires_at) * 1000;
+    return session?.user?.id === user && Number.isFinite(expiry) ? expiry : 0;
   } catch {
     return 0;
   }
 }
+let snapshotExpiry = Infinity;
 function hideExpired() {
   if (
     !user ||
-    Date.now() >= sessionExpiry() ||
+    Date.now() >= Math.min(sessionExpiry(), snapshotExpiry) ||
     user !==
       (sessionStorage.getItem("offline-user") ||
         localStorage.getItem("offline-user"))
@@ -40,7 +42,8 @@ if (user && !hideExpired()) {
       r = s.get(user);
     r.onsuccess = () => {
       const snapshot = r.result;
-      if (hideExpired() || !snapshot || snapshot.until <= Date.now()) {
+      snapshotExpiry = Number.isFinite(snapshot?.until) ? snapshot.until : 0;
+      if (hideExpired()) {
         s.delete(user);
         return;
       }

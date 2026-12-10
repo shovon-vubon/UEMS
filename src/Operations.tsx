@@ -36,6 +36,8 @@ export default function Operations({ w, page, refresh, open }: Props) {
     [error, err] = useState(""),
     [filter, choose] = useState("All"),
     [id, select] = useState(""),
+    [accountRole, setAccountRole] = useState("member"),
+    [taskVersion, setTaskVersion] = useState<number>(),
     [busy, wait] = useState(false);
   const task = w.tasks.find((t) => t.id === id);
   const person = w.people.find((x) => x.id === id),
@@ -75,7 +77,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
         };
         return rows(
           id
-            ? db.from("tasks").update(patch).eq("id", id).select("id").single()
+            ? db.rpc("edit_task", { item: id, expected_version: taskVersion, patch })
             : db
                 .from("tasks")
                 .insert({ ...patch, org: w.me.org, branch: v("branch") }),
@@ -145,18 +147,20 @@ export default function Operations({ w, page, refresh, open }: Props) {
               retention_days: Number(v("retention")),
               default_reminders: multi(f, "reminders").map(Number),
             })
-            .eq("id", w.org.id),
+            .eq("id", w.org.id).select("id").single(),
         );
       }
     });
   }
   function launch(m: string, key = "") {
     select(key);
+    if (m === "Account") setAccountRole(w.people.find((p) => p.id === key)?.role || "member");
+    setTaskVersion(m === "Task" ? w.tasks.find((t) => t.id === key)?.version : undefined);
     setModal(m);
     err("");
   }
   const users = w.people.filter((p) => p.active),
-    mine = w.notices.filter(
+    mine = w.notices.slice(0, 50).filter(
       (n) => n.person === w.me.id && Date.parse(n.due) <= Date.now(),
     ),
     today = DateTime.now().setZone(zone).toISODate();
@@ -264,6 +268,12 @@ export default function Operations({ w, page, refresh, open }: Props) {
                 <small>
                   {stamp(t.due, zone)} · {t.priority} · {taskStatus(t)}
                 </small>
+                <small>
+                  Created by {w.people.find((p) => p.id === t.creator)?.display_name || "Unknown user"}
+                  {" ? "}Assigned to {t.assignee
+                    ? w.people.find((p) => p.id === t.assignee)?.display_name || "Unknown user"
+                    : w.branches.find((b) => b.id === t.branch)?.name || "Branch"}
+                </small>
                 {t.description}
               </div>
               {(admin(w.me) ||
@@ -281,9 +291,9 @@ export default function Operations({ w, page, refresh, open }: Props) {
                     onClick={() =>
                       void act(() =>
                         rows(
-                          db.rpc("set_task_status", {
-                            task_id: t.id,
-                            new_status: "Completed",
+                          db.rpc("edit_task", {
+                            item: t.id, expected_version: t.version,
+                            patch: { status: "Completed" },
                           }),
                         ),
                       )
@@ -551,7 +561,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
         </>
       )}
       {page === "Audit Logs" &&
-        w.audit.map((a) => (
+        w.audit.slice(0, 50).map((a) => (
           <article key={a.id}>
             <div>
               <strong>
@@ -744,7 +754,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
                   />
                 </Field>
                 <Field name="Role">
-                  <select name="role" defaultValue={person?.role || "member"}>
+                  <select name="role" value={accountRole} onChange={(e) => setAccountRole(e.target.value)}>
                     {(admin(w.me)
                       ? ["viewer", "member", "editor", "admin"]
                       : ["viewer", "member"]
@@ -790,7 +800,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
                         "report.view",
                         "report.export",
                         "audit.view",
-                      ].map((s) => (
+                      ].filter((r) => accountRole !== "viewer" || ["audit.view", "report.view", "report.export"].includes(r)).map((s) => (
                         <option key={s}>{s}</option>
                       ))}
                     </select>

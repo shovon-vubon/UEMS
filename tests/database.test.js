@@ -189,9 +189,9 @@ it("keeps pending task delivery identities across description edits", async () =
     ]);
   const original = await pending();
   expect(original.length).toBe(3);
-  await query("update tasks set description='Notes' where id=$1", [t.id]);
+  await query("select edit_task($1,1,'{\"description\":\"Notes\"}')", [t.id]);
   expect(await pending()).toEqual(original);
-  await query("update tasks set due=due+interval '2 hours' where id=$1", [
+  await query("select edit_task(id,version,jsonb_build_object('due',due+interval '2 hours')) from tasks where id=$1", [
     t.id,
   ]);
   const next = await pending();
@@ -199,7 +199,7 @@ it("keeps pending task delivery identities across description edits", async () =
   expect(next.find((n) => n.kind === "New task assigned")).toEqual(
     original.find((n) => n.kind === "New task assigned"),
   );
-  await query("select set_task_status($1,'Completed')", [t.id]);
+  await query("select edit_task($1,3,'{\"status\":\"Completed\"}')", [t.id]);
   expect(await pending()).toEqual([]);
 });
 
@@ -222,4 +222,47 @@ it("marks the full due inbox while preserving future and other users' receipts",
     "select dedup from notifications where dedup like 'inbox-review-%' and read_at is null order by dedup",
   );
   expect(unread.map((row) => row.dedup)).toEqual(["inbox-review-502", "inbox-review-503"]);
+});
+
+it("serializes task edits and rejects stale changes without changing receipts", async () => {
+  await user(admin);
+  const [task] = await query("insert into tasks(org,branch,title,due,assignee) values($1,$2,'Version check',now()+interval '2 days',$3) returning id", [org, branch, editor]);
+  const edit = (version, patch) => query("select edit_task($1,$2,$3::jsonb)", [task.id, version, JSON.stringify(patch)]);
+  await edit(1, {title: "First edit"});
+  await expect(edit(1, {status: "Completed"})).rejects.toThrow(/changed/);
+  await expect(edit(2, {branch: foreignBranch})).rejects.toThrow(/Invalid task/);
+  await expect(edit(2, {due: "yesterday"})).rejects.toThrow(/Deadline/);
+  await expect(query("update tasks set title='Direct' where id=$1", [task.id])).rejects.toThrow(/permission/);
+  await user(outsider);
+  await expect(edit(2, {title: "Outside"})).rejects.toThrow(/unavailable/);
+  await user(admin);
+  expect(await query("select title,status,version from tasks where id=$1", [task.id])).toEqual([{title:"First edit",status:"Pending",version:2}]);
+});
+
+it("keeps enrollment reachable while denying unverified privileged sessions under tenant policy", async () => {
+  await pg.exec("reset role");
+  await query("update organizations set privileged_mfa_required=true where id=$1", [org]);
+  try {
+    await user(admin);
+    expect(await query("select privileged_mfa_required() as required")).toEqual([{required:true}]);
+    expect(await query("select id from organizations")).toEqual([]);
+    await user(editor);
+    expect(await query("select privileged_mfa_required() as required")).toEqual([{required:false}]);
+    expect(await query("select id from organizations")).toEqual([{id:org}]);
+  } finally {
+    await pg.exec("reset role");
+    await query("update organizations set privileged_mfa_required=false where id=$1", [org]);
+  }
+});
+
+it("rejects new viewer write grants and preserves the original role on failure", async () => {
+  await pg.exec("reset role");
+  await expect(query("update profiles set permissions=array['user.manage'] where id=$1",[viewer])).rejects.toThrow(/Viewers/);
+  expect(await query("select permissions from profiles where id=$1",[viewer])).toEqual([{permissions:[]}]);
+});
+
+it("rejects non-finite dates and prevents linking a task to an unreadable event", async () => {
+  await user(editor);
+  await expect(query("insert into tasks(org,branch,title,due) values($1,$2,'Date check','infinity')", [org,branch])).rejects.toThrow(/finite/);
+  await expect(query("insert into tasks(org,branch,title,due,event_id) values($1,$2,'Link check',now()+interval '1 hour',$3)", [org,branch,privateEvent])).rejects.toThrow(/Linked event unavailable/);
 });

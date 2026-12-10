@@ -22,3 +22,13 @@ it("escapes formula and quotation characters in exports", () => {
   expect(csvCell(" =A1")).toBe('"\' =A1"');
   expect(csvCell('A"B')).toBe('"A""B"');
 });
+
+it("gives a permission message without exposing database detail", async () => {
+  const { rows } = await import("../src/data");
+  await expect(rows(Promise.resolve({ data: null, error: { code: "42501", message: "internal details" } })))
+    .rejects.toThrow("You do not have permission");
+});
+
+it("rejects a local wall time skipped by daylight saving", () => {
+  expect(() => utc("2026-03-08T02:30", "America/New_York")).toThrow(/valid local time/);
+});

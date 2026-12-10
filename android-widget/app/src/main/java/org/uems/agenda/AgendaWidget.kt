@@ -39,7 +39,14 @@ private fun fetch(context:Context):Agenda {
         connection.setRequestProperty("Content-Type","application/json")
         connection.setRequestProperty("Authorization","Bearer "+token)
         connection.outputStream.use { it.write("{}".toByteArray()) }
-        if(connection.responseCode!=200) return Agenda(status="Open 11 Inf Div HQ to check pairing.")
+        when (connection.responseCode) {
+            401, 403 -> {
+                Device(context).clearIfPaired(origin, token)
+                return Agenda(status="Pair this device again.")
+            }
+            200 -> Unit
+            else -> return Agenda(status="Reconnect to refresh your agenda.")
+        }
         val data=JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
         val events=data.getJSONArray("events")
         Agenda(origin, ZoneId.of(data.getString("zone")), (0 until events.length()).map { i ->

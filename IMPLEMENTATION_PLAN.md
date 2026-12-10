@@ -27,3 +27,5 @@
 - Attachments are disabled. Offline calendar previews require explicit organizational, event and device permission. Native alarm-clock delivery and iOS WidgetKit are outside the web release. The Android widget uses independently revocable pairing credentials scoped to its agenda endpoint.
 
 The [follow-up review](docs/READINESS_REVIEW.md) covers PROJECT_SPECIFICATION.md. Migrations 016 through 018 follow the original fifteen. See the review for verification status and unresolved deployment requirements.
+
+The December 10 [Phase I engineering report](docs/remediation/FINAL_ENGINEERING_REPORT.md) and [verification results](docs/remediation/FINAL_TEST_RESULTS.md) supersede the historical counts above for the current stabilization branch.

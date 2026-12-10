@@ -117,6 +117,7 @@ test("two authorized sessions collaborate, acknowledge, complete and sign out", 
     await expect(
       observer.getByRole("heading", { name: "Sign in" }),
     ).toBeVisible();
+    await observer.waitForURL("**/agenda");
     await observer.goto("/tasks");
     await expect(
       observer.getByRole("heading", { name: "Sign in" }),
@@ -127,13 +128,13 @@ test("two authorized sessions collaborate, acknowledge, complete and sign out", 
   }
 });
 test("offline navigation recovers on reconnect", async ({ page, context }) => {
-  await login(page, admin, secret);
+  await login(page, "viewer.4", demo);
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   await page.reload();
   await expect(page.getByPlaceholder("Search events")).toBeVisible();
   await context.setOffline(true);
   await page.goto("/calendar");
-  await expect(page.getByText("UEMS is offline")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /is offline$/ })).toBeVisible();
   await context.setOffline(false);
   await page.getByRole("link", { name: "Try again" }).click();
   await expect(page.getByPlaceholder("Search events")).toBeVisible();

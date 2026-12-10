@@ -92,3 +92,57 @@ test("TOTP protects direct data reads and widget access can be revoked", async (
     await b.auth.signOut();
   }
 });
+
+test("tenant MFA policy permits bootstrap and requires verification for administration", async ({ request, page }, info) => {
+  test.skip(info.project.name === "mobile", "The Auth integration runs once.");
+  const url = process.env.VITE_SUPABASE_URL!;
+  const service = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const root = await request.post("/api/login", { data: {
+    username: process.env.ADMIN_USERNAME, password: process.env.ADMIN_PASSWORD,
+  }});
+  expect(root.status()).toBe(200);
+  const username = "policy." + Date.now().toString(36);
+  const password = randomBytes(24).toString("hex");
+  const org = await request.post("/api/organization", {
+    headers: {Authorization: "Bearer " + (await root.json()).access_token},
+    data: {org_name: "Fictional enrollment", username, password, display_name: "Fixture administrator"},
+  });
+  expect(org.status()).toBe(201);
+  const {id} = await org.json();
+  expect((await service.from("organizations").update({privileged_mfa_required:true}).eq("id",id).select("id").single()).error).toBeNull();
+  expect((await request.post("/api/login", {data:{username,password:"fictional-wrong-password"}})).status()).toBe(401);
+  const login = await request.post("/api/login", {data:{username,password}});
+  const session = await login.json();
+  const client = createClient(url,process.env.VITE_SUPABASE_ANON_KEY!,{auth:{persistSession:false}});
+  await client.auth.setSession(session);
+  expect((await client.rpc("privileged_mfa_required")).data).toBe(true);
+  expect((await client.from("organizations").select("id")).data).toEqual([]);
+  expect((await request.post("/api/accounts",{headers:{Authorization:"Bearer "+session.access_token},data:{}})).status()).toBe(403);
+  const factor = await client.auth.mfa.enroll({factorType:"totp"});
+  expect(factor.error).toBeNull();
+  expect((await client.auth.mfa.challengeAndVerify({factorId:factor.data!.id,code:totp(factor.data!.totp.secret)})).error).toBeNull();
+  expect((await client.from("organizations").select("id")).data).toEqual([{id}]);
+  const {data: verified} = await client.auth.getSession();
+  const receipts = Array.from({length: 55}, (_, i) => ({
+    org: id, person: verified.session!.user.id,
+    kind: "Fixture page " + i, due: new Date(Date.now() - i * 1000).toISOString(),
+    available: new Date().toISOString(), state: "In-app only", dedup: crypto.randomUUID(),
+  }));
+  expect((await service.from("notifications").insert(receipts)).error).toBeNull();
+  await page.addInitScript((activeSession) => {
+    sessionStorage.setItem("uems.auth", JSON.stringify(activeSession));
+  }, verified.session);
+  await page.goto("/notifications");
+  await expect(page.getByText("Fixture page 0", {exact:true})).toBeVisible();
+  await expect(page.getByText("Fixture page 54", {exact:true})).toHaveCount(0);
+  await page.getByRole("button", {name:"Next page"}).click();
+  await expect(page.getByText("Fixture page 54", {exact:true})).toBeVisible();
+  await page.getByRole("button", {name:"Previous page"}).click();
+  await expect(page.getByText("Fixture page 0", {exact:true})).toBeVisible();
+  expect((await service.from("profiles").update({active:false}).eq("id",verified.session!.user.id).select("id").single()).error).toBeNull();
+  expect((await client.from("organizations").select("id")).data).toEqual([]);
+  expect((await request.post("/api/login", {data:{username,password}})).status()).toBe(401);
+  await client.auth.signOut();
+});

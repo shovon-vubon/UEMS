@@ -27,11 +27,13 @@ export async function createAccount(
   },
 ) {
   if (
-    !/^[a-z0-9_.-]{3,48}$/.test(username) ||
+    typeof username !== "string" || !/^[a-z0-9_.-]{3,48}$/.test(username) ||
     typeof password !== "string" ||
     password.length < 12 ||
     password.length > 128 ||
-    !display_name?.trim()
+    typeof display_name !== "string" || !display_name.trim() || display_name.trim().length > 160 ||
+    !Array.isArray(permissions) || permissions.length > 32 ||
+    !Array.isArray(branches) || branches.length > 256
   )
     throw Error(
       "Enter a valid username, name and password of 12–128 characters.",

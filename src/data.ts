@@ -83,6 +83,7 @@ export type EventRow = {
   offline_allowed: boolean;
 };
 export type Task = {
+  version: number;
   id: string;
   title: string;
   description: string;
@@ -128,20 +129,32 @@ export type Workspace = {
   audit: Audit[];
 };
 export async function rows<T>(
-  q: PromiseLike<{ data: T | null; error: { message: string } | null }>,
+  q: PromiseLike<{ data: T | null; error: { message: string; code?: string } | null }>,
 ) {
   const { data, error } = await q;
-  if (error) throw Error(error.message);
+  if (error) {
+    if (error.code === "P0001") throw Error(error.message);
+    if (error.code === "42501") throw Error("You do not have permission for this operation.");
+    if (error.code === "PGRST116") throw Error("The record is unavailable. Refresh and check your access.");
+    if (error.code === "23505") throw Error("A matching record already exists.");
+    if (error.code?.startsWith("23") || error.code?.startsWith("22"))
+      throw Error("Check the values and selected records, then try again.");
+    if (!error.code) throw Error("Connection unavailable. Reconnect and try again.");
+    throw Error("The workspace could not complete the request. Refresh and try again.");
+  }
   return data as T;
 }
 export async function workspace(
   id: string,
   from: string,
   to: string,
+  page: string,
+  offset: number,
 ): Promise<Workspace> {
   const me = (await rows(
     db.from("profiles").select("*").eq("id", id).single(),
   )) as Person;
+  if (me?.role === "viewer") me.permissions = me.permissions.filter((r) => ["audit.view", "report.view", "report.export"].includes(r));
   if (!me?.active) throw Error("Account unavailable.");
   const [org, people, branches, members, events, tasks, notices, audit, unread] =
     await Promise.all([
@@ -158,22 +171,23 @@ export async function workspace(
           .order("starts"),
       ),
       rows(db.from("tasks").select("*").order("due")),
-      rows(
+      page === "Notifications" ? rows(
         db
           .from("notifications")
           .select("*")
           .eq("person", id)
           .lte("due", new Date().toISOString())
           .order("due", { ascending: false })
-          .limit(500),
-      ),
-      rows(
+          .order("id", { ascending: false })
+          .range(offset, offset + 50),
+      ) : [],
+      page === "Audit Logs" ? rows(
         db
           .from("audit_logs")
           .select("*")
           .order("id", { ascending: false })
-          .limit(200),
-      ),
+          .range(offset, offset + 50),
+      ) : [],
       rows(db.rpc("inbox_unread")),
     ]);
   if (!org) throw Error("Organization unavailable.");
@@ -212,8 +226,12 @@ export const states = [
 export const priorities = ["Normal", "Important", "Urgent"];
 export const local = (iso: string, zone: string) =>
   DateTime.fromISO(iso, { zone }).toFormat("yyyy-MM-dd'T'HH:mm");
-export const utc = (v: string, zone: string) =>
-  DateTime.fromISO(v, { zone }).toUTC().toISO();
+export function utc(v: string, zone: string) {
+  const time = DateTime.fromISO(v, { zone });
+  if (!time.isValid || time.toFormat("yyyy-MM-dd'T'HH:mm") !== v.slice(0, 16))
+    throw Error("Choose a valid local time in the organization timezone.");
+  return time.toUTC().toISO();
+}
 export const stamp = (iso: string, zone: string) =>
   DateTime.fromISO(iso, { zone }).toFormat("dd LLL yyyy · HH:mm");
 export function taskStatus(t: Task) {

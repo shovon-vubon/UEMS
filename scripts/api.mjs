@@ -4,6 +4,7 @@ import { credentials } from "./session.mjs";
 import http from "node:http";
 import { createClient } from "@supabase/supabase-js";
 import { service, createAccount, value } from "./accounts.mjs";
+if (!process.env.VITE_SUPABASE_ANON_KEY) throw Error("Set the public Supabase key before starting the account API.");
 const admin = service(),
   rates = new Map();
 setInterval(() => {
@@ -26,6 +27,8 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify(obj));
   };
   try {
+    if (req.method === "GET" && req.url === "/api/health")
+      return send(200, { status: "ready" });
     if (
       req.method !== "POST" ||
       !req.headers["content-type"]?.startsWith("application/json")
@@ -38,6 +41,8 @@ const server = http.createServer(async (req, res) => {
         return send(413, { error: "Request too large." });
     }
     const input = JSON.parse(body);
+    if (!input || Array.isArray(input) || typeof input !== "object")
+      return send(400, { error: "Expected a JSON object." });
     if (req.url === "/api/login") {
       const parsed = credentials.safeParse(input);
       if (!parsed.success)
@@ -55,7 +60,8 @@ const server = http.createServer(async (req, res) => {
       const profile = await value(
         admin
           .from("profiles")
-          .select("id")
+          .select("id,organizations!inner(active)")
+          .eq("organizations.active", true)
           .eq("username", name)
           .eq("active", true)
           .maybeSingle(),
@@ -89,9 +95,10 @@ const server = http.createServer(async (req, res) => {
       const { data, error } = await admin.rpc("widget_agenda", {
         device_token: token,
       });
-      return error
-        ? send(403, { error: "Device access expired." })
-        : send(200, data);
+      if (!error) return send(200, data);
+      if (error.code === "P0001" && error.message === "Device access expired")
+        return send(403, { error: "Device access expired." });
+      return send(503, { error: "Agenda temporarily unavailable." });
     }
     const {
       data: { user },
@@ -113,10 +120,11 @@ const server = http.createServer(async (req, res) => {
         .select("*")
         .eq("id", user.id)
         .eq("active", true)
-        .single(),
+        .maybeSingle(),
     );
+    if (!actor) return send(403, { error: "Verify your session and account access." });
     const fullAdmin = ["admin", "super"].includes(actor.role);
-    if (!fullAdmin && !actor.permissions.includes("user.manage"))
+    if (actor.role === "viewer" || (!fullAdmin && !actor.permissions.includes("user.manage")))
       return send(403, { error: "Administrator access required." });
     if (
       req.url === "/api/organization" &&
