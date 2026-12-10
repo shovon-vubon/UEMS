@@ -547,8 +547,8 @@ td {
     display: flex;
     position: fixed;
     z-index: 9;
-    top: var(--header-height);
-    bottom: var(--bottom-nav-height);
+    inset: 0 auto 0 0;
+    padding-block: calc(26px + env(safe-area-inset-top, 0px)) calc(26px + env(safe-area-inset-bottom, 0px));
     overscroll-behavior-y: contain;
     width: 235px;
     overflow: auto;
