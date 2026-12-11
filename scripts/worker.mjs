@@ -12,6 +12,7 @@ push.setVapidDetails(
   env.VAPID_PRIVATE_KEY,
 );
 import { result, deliver } from "./delivery.mjs";
+import { processDocument } from "./documents.mjs";
 let retentionAt = 0;
 const interval = Number(env.WORKER_INTERVAL_MS || 1000);
 if (!Number.isFinite(interval) || interval < 100)
@@ -37,6 +38,12 @@ do {
     }
   } catch {
     console.error("Reminder processing failed. The lease permits retry.");
+    if (once) process.exitCode = 1;
+  }
+  try {
+    if (await processDocument(db)) idle = false;
+  } catch {
+    console.error("Document processing failed. The lease permits retry.");
     if (once) process.exitCode = 1;
   }
   if (once) break;

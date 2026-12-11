@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { admin, capability, db, rows, type Workspace } from "../data";
 import { Field } from "../common";
 import History from "./History";
+import DocumentExport from "./DocumentExport";
+import { Answers, type Revision } from "./ReportCentre";
 type Category = { id: string; name: string; requires_review: boolean };
 type Entry = {
   id: string;
@@ -13,6 +15,9 @@ type Entry = {
   state: string;
   version: number;
   requires_review: boolean;
+  template_id?: string;
+  template_version?: number;
+  report_values?: Record<string,unknown>;
 };
 export default function Records({
   w,
@@ -22,6 +27,8 @@ export default function Records({
   refresh: () => void;
 }) {
   const [reviewers, setReviewers] = useState<string[]>([]);
+  const [schemas,setSchemas]=useState<Revision[]>([]);
+  const [remarks,setRemarks]=useState<Record<string,string>>({});
   const [categories, setCategories] = useState<Category[]>([]),
     [entries, setEntries] = useState<Entry[]>([]),
     [category, choose] = useState("");
@@ -46,15 +53,18 @@ export default function Records({
       rows(q),
       capability(w, "records.write") ? rows(db.rpc("record_reviewers")) : [],
     ])
-      .then(([c, r, candidates]) => {
+      .then(async ([c, r, candidates]) => {
+        const ids=[...new Set(r.map((entry:Entry)=>entry.template_id).filter(Boolean))];
+        const definitions=ids.length?await rows(db.from("report_template_versions").select("template_id,version,heading,fields").in("template_id",ids)):[];
         if (live) {
+          setSchemas(definitions);
           setReviewers(candidates.map((r: { person: string }) => r.person));
           setCategories(c);
           setEntries(r);
         }
       })
       .catch((e) => {
-        if (live) fail(e.message);
+        if (live) { setEntries([]); setSchemas([]); setReviewers([]); setCategories([]); fail(e.message); }
       });
     return () => {
       live = false;
@@ -232,6 +242,8 @@ export default function Records({
               Version {r.version}
             </small>
             <p>{r.body}</p>
+            {r.state === "Published" && capability(w,"report.export") && <DocumentExport key={w.me.id+r.id+r.version} requester={w.me.id} record={r.id} version={r.version}/>}
+            {r.template_id && r.report_values && <Answers fields={schemas.find(s=>s.template_id===r.template_id && s.version===r.template_version)?.fields||[]} values={r.report_values}/>}
             {r.creator === w.me.id && (
               <History
                 domain="admin_records"
@@ -255,6 +267,7 @@ export default function Records({
             )}
           </div>
           <div>
+            {r.reviewer===w.me.id && r.state==="Review" && <Field name="Review remarks"><textarea maxLength={2000} value={remarks[r.id]||""} onChange={e=>setRemarks({...remarks,[r.id]:e.target.value})}/></Field>}
             {r.creator === w.me.id && r.state === "Draft" && (
               <button onClick={() => edit(r)}>Edit draft</button>
             )}
@@ -267,7 +280,7 @@ export default function Records({
                     return;
                   void act(() =>
                     rows(
-                      db.rpc("change_admin_record", {
+                          a==="Approve" || a==="Return" ? db.rpc("decide_record", {item:r.id, expected_version:r.version,approve:a==="Approve",remarks:remarks[r.id]||""}) : db.rpc("change_admin_record", {
                         item: r.id,
                         expected_version: r.version,
                         action_name: a,

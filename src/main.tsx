@@ -55,7 +55,7 @@ const Calendar = lazy(() => import("./Calendar")),
   Operations = lazy(() => import("./Operations")),
   EventForm = lazy(() => import("./EventForm"));
 const AdminPortal = lazy(() => import("./admin/AdminPortal"));
-const adminPages = ["Dashboard","Branches","User Management","Reports","Audit Logs","Roles","Records","Organization"];
+const adminPages = ["Dashboard","Branches","User Management","Reports","Audit Logs","Roles","Records","Annual Planner","Report Centre","Organization"];
 const menus = [
   ["Dashboard", LayoutDashboard],
   ["Calendar", CalendarDays],
@@ -71,6 +71,8 @@ const menus = [
   ["Settings", Settings],
   ["Roles", Users],
   ["Records", ListTodo],
+  ["Annual Planner", CalendarRange],
+  ["Report Centre", ChartNoAxesColumn],
   ["Organization", Settings],
 ] as const;
 const path = (s: string) =>
@@ -293,6 +295,8 @@ function Shell({ id }: { id: string }) {
   const allowed = (s: string) =>
     !adminPages.includes(s) || (!!w && (
       (s === "Roles" && w.v2 && admin(w.me)) ||
+      (s === "Annual Planner" && w.v2 && capability(w,"planner.manage")) ||
+      (s === "Report Centre" && w.v2 && (capability(w,"reports.author") || capability(w,"templates.manage"))) ||
       (s === "Records" && w.v2 && (capability(w,"records.write") || capability(w,"records.review"))) ||
       (["Dashboard","Organization"].includes(s) && admin(w.me)) ||
       (s === "Reports" && capability(w,"report.view")) ||

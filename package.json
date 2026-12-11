@@ -1,6 +1,6 @@
 {
   "name": "uems",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -24,8 +24,12 @@
     "@supabase/supabase-js": "^2",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.108.6",
+    "docx": "9.16.2",
+    "jszip": "3.10.1",
     "lucide-react": "^0.577",
     "luxon": "^3",
+    "pdfkit": "0.21.0",
+    "pptxgenjs": "4.0.0",
     "react": "^19",
     "react-dom": "^19",
     "react-hook-form": "^7.93.0",

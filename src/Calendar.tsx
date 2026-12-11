@@ -21,6 +21,7 @@ import {
   type EventRow,
 } from "./data";
 import { Empty } from "./common";
+import DailyMessage from "./calendar/DailyMessage";
 export default function Calendar({
   w,
   day,
@@ -60,6 +61,7 @@ export default function Calendar({
     }
   });
   const [message, msg] = useState("");
+  const [reportOpen, setReportOpen] = useState(false);
   useEffect(() => {
     ref.current?.getApi().gotoDate(day);
   }, [day]);
@@ -216,7 +218,13 @@ export default function Calendar({
         <button onClick={() => show(!filters)} aria-expanded={filters}>
           <SlidersHorizontal size={15} /> Filters
         </button>
+        {page === "Calendar" && (
+          <button onClick={() => setReportOpen(true)}>Daily message</button>
+        )}
       </div>
+      {reportOpen && (
+        <DailyMessage day={day} zone={zone} org={w.me.org} close={() => setReportOpen(false)} />
+      )}
       {filters && (
         <div className="filters">
           <select

@@ -398,3 +398,25 @@ it("isolates self-owned tasks and restricts management writes to versioned opera
   await expect(query("update branches set description='Unversioned' where id=$1",[branch])).rejects.toThrow(/permission/);
   expect(await query("select allowed from review_permissions($1,$2) where code='event.update'",[staff.id,branch])).toEqual([{allowed:false}]);
 });
+
+it("queues a published revision once and rechecks access when downloading", async () => {
+  await user(admin);
+  const [category] = await query("insert into record_categories(org,name,requires_review) values($1,'Demo exports',false) returning id", [org]);
+  const [record] = await query("select create_admin_record($1,'Fictional report','Example',null) id", [category.id]);
+  const request = version => query("select request_document($1,$2,'pdf') id", [record.id, version]);
+  await expect(request(1)).rejects.toThrow(/unavailable/);
+  await query("select change_admin_record($1,1,'Publish')", [record.id]);
+  const [job] = await request(2);
+  expect(await request(2)).toEqual([job]);
+  await pg.exec("reset role; set role service_role");
+  const [{payload}] = await query("select claim_document() payload");
+  expect(payload.title).toBe("Fictional report");
+  await query("select finish_document($1,$2,'YWJj')", [job.id,payload.lease]);
+  const download = () => query("select download_document($1) content", [job.id]);
+  await user(outsider);
+  await expect(download()).rejects.toThrow(/unavailable/);
+  await user(admin);
+  expect(await download()).toEqual([{content:"YWJj"}]);
+  await query("select change_admin_record($1,2,'Archive')", [record.id]);
+  await expect(download()).rejects.toThrow(/unavailable/);
+});
