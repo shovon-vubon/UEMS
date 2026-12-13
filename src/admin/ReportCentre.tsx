@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { Field } from "../common";
-import { capability, db, rows, type Workspace } from "../data";
+import { admin, capability, db, rows, type Workspace } from "../data";
+import StaffBrief from "./StaffBrief";
 
 type Spec = {key:string; label:string; type:string; required:boolean; options?:string[]};
 export type Revision = {template_id:string;version:number;heading:string;fields:Spec[]};
@@ -56,6 +57,7 @@ export default function ReportCentre({w,refresh}:{w:Workspace;refresh:()=>void})
   }
   function field(i:number,patch:Partial<Spec>){design(schema.map((s,j)=>j===i?{...s,...patch}:s));}
   return <>
+    {admin(w.me) && capability(w,"report.export") && <StaffBrief w={w}/>}
     {error&&<p role="alert">{error}</p>}
     {capability(w,"templates.manage")&&<details><summary>Design a report template</summary>
       <Field name="Revise template"><select value={base} onChange={e=>{selectBase(e.target.value);design(versions.find(v=>v.template_id===e.target.value)?.fields||[]);}}><option value="">New template</option>{templates.map(t=><option value={t.id} key={t.id}>{t.name}</option>)}</select></Field>

@@ -27,6 +27,9 @@ test("live role boundaries and per-recipient reminder reconciliation", async ({
   const member = await signIn("member.3", process.env.DEMO_PASSWORD!);
   const viewer = await signIn("viewer.4", process.env.DEMO_PASSWORD!);
   try {
+    expect((await viewer.db.rpc("staff_brief_commitments", {
+      anchor_date: "2098-01-01", period_kind: "day",
+    })).error?.code).toBe("42501");
     const { data: membership, error } = await editor.db
       .from("memberships")
       .select("org,branch")
