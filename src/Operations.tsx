@@ -30,6 +30,8 @@ type Props = {
 };
 const multi = (f: FormData, k: string) => f.getAll(k).map(String);
 export default function Operations({ w, page, refresh, open }: Props) {
+  const params = new URLSearchParams(location.search);
+  const [slot, setSlot] = useState(() => params.get("slot"));
   const [modal, setModal] = useState(
       page === "Tasks" && new URLSearchParams(location.search).has("create")
         ? "Task"
@@ -40,7 +42,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
     [id, select] = useState(""),
     [accountRole, setAccountRole] = useState("member"),
     [baseVersion, setBaseVersion] = useState<number>(),
-    [personalTask,setPersonalTask]=useState(false),
+    [personalTask,setPersonalTask]=useState(params.get("create") === "personal" && w.v2),
     [taskVersion, setTaskVersion] = useState<number>(),
     [busy, wait] = useState(false);
   const task = w.tasks.find((t) => t.id === id);
@@ -150,6 +152,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
     });
   }
   function launch(m: string, key = "", personal=false) {
+    setSlot(null);
     select(key);
     setPersonalTask(personal || !!w.tasks.find(t=>t.id===key)?.personal);
     setBaseVersion(m==="Account"?w.people.find(p=>p.id===key)?.version:m==="Branch"?w.branches.find(b=>b.id===key)?.version:w.org.version);
@@ -644,7 +647,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
                   <input
                     type="datetime-local"
                     name="due"
-                    defaultValue={task ? local(task.due, zone) : ""}
+                    defaultValue={task ? local(task.due, zone) : slot ? (slot.length === 10 ? slot + "T09:00" : local(slot, zone)) : ""}
                     required
                   />
                 </Field>

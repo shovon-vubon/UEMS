@@ -88,6 +88,13 @@ const server = http.createServer(async (req, res) => {
         refresh_token: data.session.refresh_token,
       });
     }
+    if (req.url === "/api/widget/setup") {
+      if (typeof input.ticket !== "string" || !/^[a-f0-9-]{36}$/.test(input.ticket))
+        return send(400, { error: "Invalid setup request." });
+      const { data, error } = await admin.rpc("finish_widget_setup", { ticket: input.ticket });
+      if (error) return send(400, { error: "Start widget setup again." });
+      return send(200, { token: data });
+    }
     if (req.url === "/api/widget") {
       const token = (req.headers.authorization || "").replace(/^Bearer /, "");
       if (!/^[a-f0-9]{64}$/.test(token))

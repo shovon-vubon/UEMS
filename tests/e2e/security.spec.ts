@@ -75,7 +75,13 @@ test("TOTP protects direct data reads and widget access can be revoked", async (
     expect(publicEvents.data?.length).toBe(1);
     const pair = await a.rpc("pair_widget");
     expect(pair.error).toBeNull();
-    const headers = { Authorization: "Bearer " + pair.data };
+    const setup = await a.rpc("begin_widget_setup");
+    expect(setup.error).toBeNull();
+    const redeem = () => request.post("/api/widget/setup", { data: { ticket: setup.data } });
+    const connected = await redeem();
+    expect(connected.status()).toBe(200);
+    expect((await redeem()).status()).toBe(400);
+    const headers = { Authorization: "Bearer " + (await connected.json()).token };
     const r = await request.post("/api/widget", { headers, data: {} });
     expect(r.status()).toBe(200);
     expect(Array.isArray((await r.json()).events)).toBe(true);

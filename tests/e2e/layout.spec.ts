@@ -15,8 +15,17 @@ test("viewport fits calendar, editing, settings and reports", async ({
   await expect(page.getByLabel("Calendar view")).toBeVisible();
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   async function inspect(label: string) {
+    const viewport = page.viewportSize()!;
+    if (info.project.name === "mobile") {
+      for (const width of [320, 568]) {
+        await page.setViewportSize({ width, height: width === 320 ? 568 : 320 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1),
+          label + " exceeds " + width + "px").toBe(true);
+      }
+      await page.setViewportSize(viewport);
+    }
     const fits = await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth + 1,
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1,
     );
     expect(fits, label + " exceeds viewport").toBe(true);
     await page.screenshot({ path: info.outputPath(label + ".png") });
@@ -26,6 +35,15 @@ test("viewport fits calendar, editing, settings and reports", async ({
   await expect(page.getByRole("dialog")).toBeVisible();
   await inspect("event-form");
   await page.keyboard.press("Escape");
+  const cell = page.locator(".fc-daygrid-day:not(.fc-day-other)").nth(2);
+  const selectedDay = await cell.getAttribute("data-date");
+  await cell.click({ position: { x: 4, y: 6 } });
+  await page.getByRole("button", { name: "Create event", exact: true }).click();
+  await expect(page.locator('input[name="starts"]')).toHaveValue(selectedDay + "T09:00");
+  await page.keyboard.press("Escape");
+  await cell.locator(".fc-daygrid-day-number").press("Enter");
+  await page.getByRole("button", { name: "Create task", exact: true }).click();
+  await expect(page.getByLabel("Due", { exact: true })).toHaveValue(selectedDay + "T09:00");
   await page.goto("/settings");
   await expect(
     page.getByRole("button", { name: "Change password" }),

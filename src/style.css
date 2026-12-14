@@ -439,6 +439,7 @@ article small {
 .fc {
   padding: 15px;
   overflow: auto;
+  --fc-page-bg-color: var(--panel);
   --fc-border-color: var(--line);
   --fc-list-event-hover-bg-color: var(--bg);
 }
@@ -671,33 +672,18 @@ td {
 }
 @media (max-width: 800px) {
   .fab {
-    display: flex;
+    display: grid;
     position: fixed;
     bottom: calc(var(--bottom-nav-height) + 6px);
     right: 17px;
     z-index: 7;
     margin: 0;
-  }
-  .fab summary {
-    display: grid;
     place-items: center;
-    width: 48px;
-    height: 48px;
+    width: 3rem;
+    height: 3rem;
+    padding: 0;
     border-radius: 50%;
-    background: var(--green);
-    color: white;
     box-shadow: 0 2px 9px #0003;
-    list-style: none;
-  }
-  .fab[open] {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 8px;
-  }
-  .fab button {
-    display: block;
-    margin: 6px 0;
   }
 }
 
@@ -724,4 +710,31 @@ td {
   .searchbar label {
     max-width: 100%;
   }
+}
+
+/* FullCalendar supplies its own table layout for the seven day columns. */
+.fc table { margin: 0; border-radius: 0; background: transparent; }
+.fc :is(th, td) { padding: 0; }
+.fc .fc-daygrid-day-frame { min-height: clamp(3.75rem, 8vh, 7rem); }
+.fc .fc-daygrid-day-events { min-width: 0; }
+.workspace :is(input, select, textarea), .toolbar > div { max-width: 100%; }
+.page-title, article { flex-wrap: wrap; }
+.page-title h1 { font-size: clamp(1.6rem, 4vw, 2.25rem); }
+.top > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top > div, button svg { flex-shrink: 0; }
+dialog { padding: clamp(.875rem, 3vw, 1.375rem); }
+.field, .pair > *, .signin form { min-width: 0; }
+@media (pointer: coarse) {
+  button, .toolbar select { min-height: 44px; }
+  button.icon { min-width: 44px; }
+}
+@media (max-width: 800px) {
+  .mobile-nav button { flex: 1 1 0; min-width: 0; padding-inline: 2px; gap: 2px; }
+  .workspace { padding-bottom: calc(var(--bottom-nav-height) + 4.25rem); }
+  .top > div { gap: clamp(2px, 1vw, 10px); }
+  .fc .fc-daygrid-event { overflow: hidden; }
+  .searchbar label { flex: 1 1 12rem; flex-wrap: nowrap; min-width: 0; }
+  .searchbar input { min-width: 0; width: 100%; }
+  .signin { padding-inline: clamp(1rem, 5vw, 2.25rem); }
+  .agenda-row span { min-width: 0; overflow-wrap: anywhere; }
 }

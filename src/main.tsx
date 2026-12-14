@@ -47,7 +47,7 @@ import {
   type Workspace,
   type EventRow,
 } from "./data";
-import { Mark, Field, ThemeSwitch } from "./common";
+import { Mark, Field, Modal, ThemeSwitch } from "./common";
 import Mfa from "./Mfa";
 import { cacheAgenda, clearAgenda } from "./offline";
 import "./style.css";
@@ -198,6 +198,8 @@ function Shell({ id }: { id: string }) {
     }),
     [error, err] = useState(""),
     [open, setOpen] = useState<EventRow | "new" | null>(null),
+    [createSlot, setCreateSlot] = useState<string | null>(null),
+    [eventSlot, setEventSlot] = useState<string | null>(null),
     [side, sidebar] = useState(false),
     [sync, lastSync] = useState(""),
     [online, network] = useState(navigator.onLine);
@@ -313,6 +315,7 @@ function Shell({ id }: { id: string }) {
       "Forecast Events",
     ].includes(view);
   const portal = adminPages.includes(view);
+  const canAssignTask = !!w && (admin(w.me) || w.me.role === "editor" || capability(w, "task.create"));
   const unread=w?.unread??0;
   const swipeStart = useRef<{ id: number; x: number; y: number } | null>(null);
   const menuToggle = useRef<HTMLButtonElement>(null);
@@ -446,7 +449,7 @@ function Shell({ id }: { id: string }) {
               <h1>{view === "Agenda" ? "Your agenda" : view}</h1>
             </div>
             {w && cal && w.me.role !== "viewer" && (
-              <button className="primary" onClick={() => setOpen("new")}>
+              <button className="primary" onClick={() => { setEventSlot(null); setOpen("new"); }}>
                 <Plus size={18} /> New event
               </button>
             )}
@@ -470,13 +473,14 @@ function Shell({ id }: { id: string }) {
                   w={w}
                   day={day}
                   setDay={setDay}
+                  create={w.me.role !== "viewer" ? setCreateSlot : undefined}
                   page={view}
                   open={setOpen}
                   refresh={refresh}
                 />
               ) : portal ? <AdminPortal key={view+route.search} page={view} w={w} refresh={refresh} open={setOpen}/> : (
                 <Operations
-                  key={view + route.search}
+                  key={view + route.key}
                   w={w}
                   page={view}
                   refresh={refresh}
@@ -486,6 +490,22 @@ function Shell({ id }: { id: string }) {
             ) : !error && online ? (
               <p aria-busy="true">Synchronizing workspace…</p>
             ) : null}
+            {w && createSlot && w.me.role !== "viewer" && (
+              <Modal title={DateTime.fromISO(createSlot, { zone: w.org.timezone }).toFormat("cccc, d LLLL yyyy")} close={() => setCreateSlot(null)}>
+                <footer>
+                  <button className="primary" onClick={() => {
+                    setEventSlot(createSlot);
+                    setCreateSlot(null);
+                    setOpen("new");
+                  }}>Create event</button>
+                  {(canAssignTask || w.v2) && <button onClick={() => {
+                    const params = new URLSearchParams({ create: canAssignTask ? "1" : "personal", slot: createSlot });
+                    setCreateSlot(null);
+                    navigate("/tasks?" + params);
+                  }}>{canAssignTask ? "Create task" : "Create personal task"}</button>}
+                </footer>
+              </Modal>
+            )}
             {open &&
               w &&
               (open === "new" || w.events.some((e) => e.id === open.id)) && (
@@ -497,8 +517,8 @@ function Shell({ id }: { id: string }) {
                       ? undefined
                       : w.events.find((e) => e.id === open.id)
                   }
-                  date={day}
-                  close={() => setOpen(null)}
+                  date={eventSlot ?? day}
+                  close={() => { setOpen(null); setEventSlot(null); }}
                   refresh={refresh}
                 />
               )}
@@ -513,31 +533,9 @@ function Shell({ id }: { id: string }) {
         </main>
       </div>
       {w && !portal && w.me.role !== "viewer" && (
-        <details className="fab">
-          <summary aria-label="Create">
-            <Plus />
-          </summary>
-          <button
-            onClick={(e) => {
-              e.currentTarget.parentElement?.removeAttribute("open");
-              setOpen("new");
-            }}
-          >
-            Create event
-          </button>
-          {(admin(w.me) ||
-            w.me.role === "editor" ||
-            capability(w,"task.create")) && (
-            <button
-              onClick={(e) => {
-                e.currentTarget.parentElement?.removeAttribute("open");
-                navigate("/tasks?create=1");
-              }}
-            >
-              Create task
-            </button>
-          )}
-        </details>
+        <button className="fab primary" aria-label="Create" onClick={() => setCreateSlot(day)}>
+          <Plus />
+        </button>
       )}
       <nav className="mobile-nav" aria-label={portal?"Administration shortcuts":"Staff shortcuts"}>
         {portal && <button onClick={()=>go("Calendar")}><CalendarDays size={18}/>Calendar</button>}

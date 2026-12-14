@@ -69,6 +69,23 @@ beforeAll(async () => {
     );
 });
 afterAll(() => pg.close());
+it("redeems widget setup once and preserves the current widget until redemption", async () => {
+  await user(editor);
+  const [{ token }] = await query("select pair_widget() as token");
+  const [{ ticket }] = await query("select begin_widget_setup() as ticket");
+  await expect(query("select finish_widget_setup($1)", [ticket])).rejects.toThrow();
+  await pg.exec("reset role; set role service_role");
+  await query("select widget_agenda($1)", [token]);
+  const [{ replacement }] = await query("select finish_widget_setup($1) as replacement", [ticket]);
+  await expect(query("select finish_widget_setup($1)", [ticket])).rejects.toThrow();
+  await expect(query("select widget_agenda($1)", [token])).rejects.toThrow();
+  await query("select widget_agenda($1)", [replacement]);
+  await user(editor);
+  const [{ pending }] = await query("select begin_widget_setup() as pending");
+  await query("select revoke_widget()");
+  await pg.exec("reset role; set role service_role");
+  await expect(query("select finish_widget_setup($1)", [pending])).rejects.toThrow();
+});
 it("filters private events and private notifications in direct queries", async () => {
   await user(viewer);
   expect((await query("select id from events")).map((r) => r.id)).toEqual([

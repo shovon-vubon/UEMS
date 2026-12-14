@@ -34,7 +34,7 @@ export default function EventForm({
   const [baseline, setBaseline] = useState<EventRow>();
   const e = baseline ?? current;
   const zone = w.org.timezone,
-    initial = e ? local(e.starts, zone) : date.slice(0, 10) + "T09:00";
+    initial = e ? local(e.starts, zone) : date.length === 10 ? date + "T09:00" : local(date, zone);
   const [edit, setEdit] = useState(!e),
     [copy, setCopy] = useState(false),
     [error, err] = useState(""),
@@ -313,7 +313,7 @@ export default function EventForm({
                               : e.ends,
                             zone,
                           )
-                        : initial.slice(0, 11) + "10:00"
+                        : DateTime.fromISO(initial, { zone }).plus({ hours: 1 }).toFormat("yyyy-MM-dd'T'HH:mm")
                       : initial
                   }
                 />

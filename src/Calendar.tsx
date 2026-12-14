@@ -26,6 +26,7 @@ export default function Calendar({
   w,
   day,
   setDay,
+  create,
   page,
   open,
   refresh,
@@ -33,6 +34,7 @@ export default function Calendar({
   w: Workspace;
   day: string;
   setDay: (s: string) => void;
+  create?: (slot: string) => void;
   page: string;
   open: (e: EventRow) => void;
   refresh: () => void;
@@ -387,6 +389,11 @@ export default function Calendar({
                 }))
               : []),
           ]}
+          navLinks={!!create && view === "dayGridMonth"}
+          navLinkHint={(label) => "Create on " + label}
+          navLinkDayClick={(date) => create?.(DateTime.fromJSDate(date, { zone }).toISODate()!)}
+          dateClick={create && (({ dateStr }) => create(dateStr))}
+          dayMaxEvents={3}
           eventClick={(a) => {
             const e = events.find((x) => x.id === a.event.id);
             if (e) open(e);
