@@ -3,7 +3,7 @@ import Dashboard from "./Dashboard";
 import { useState, type FormEvent } from "react";
 import { DateTime } from "luxon";
 import Sessions from "./Sessions";
-import WidgetPair from "./WidgetPair";
+import InstallApp from "./InstallApp";
 import Organizations from "./Organizations";
 import Report from "./Report";
 import Mfa from "./Mfa";
@@ -484,7 +484,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
 
           <Mfa done={refresh} />
           <Sessions zone={zone} />
-          <WidgetPair />
+          <InstallApp />
           <article>
             <div>
               <strong>{w.me.display_name}</strong>
@@ -555,15 +555,6 @@ export default function Operations({ w, page, refresh, open }: Props) {
               </label>
             </article>
           )}
-          <article>
-            <div>
-              <strong>Install 11 Inf Div HQ</strong>
-              <small>
-                Android or desktop · open the browser menu and choose Install
-                app. iPhone · in Safari choose Share, then Add to Home Screen.
-              </small>
-            </div>
-          </article>
         </>
       )}
       {page === "Audit Logs" &&

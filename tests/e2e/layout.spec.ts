@@ -54,3 +54,22 @@ test("viewport fits calendar, editing, settings and reports", async ({
   await inspect("reports");
   expect(errors).toEqual([]);
 });
+
+test("Settings installs the web app using the browser prompt", async ({ page }) => {
+  await page.goto("/calendar");
+  await page.getByLabel("Username", { exact: true }).fill(process.env.ADMIN_USERNAME!);
+  await page.getByLabel("Password", { exact: true }).fill(process.env.ADMIN_PASSWORD!);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByLabel("Calendar view")).toBeVisible();
+  await page.evaluate(() => {
+    const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+      prompt: async () => window.dispatchEvent(new Event("appinstalled")),
+      userChoice: Promise.resolve({ outcome: "accepted" }),
+    });
+    window.dispatchEvent(event);
+  });
+  await page.getByRole("button", { name: "Profile settings" }).click();
+  await page.getByRole("button", { name: "Add to home screen" }).click();
+  await expect(page.getByText("Installed on this device.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add to home screen" })).toHaveCount(0);
+});

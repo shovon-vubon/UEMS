@@ -1,3 +1,4 @@
+import "./InstallApp";
 import { BrowserRouter, useLocation, useNavigate } from "react-router";
 import { QueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
