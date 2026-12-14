@@ -86,6 +86,23 @@ it("redeems widget setup once and preserves the current widget until redemption"
   await pg.exec("reset role; set role service_role");
   await expect(query("select finish_widget_setup($1)", [pending])).rejects.toThrow();
 });
+it("groups the widget month by workspace dates and filters private events", async () => {
+  await user(viewer);
+  const [{ token }] = await query("select pair_widget() as token");
+  await expect(query("select widget_month($1,0)", [token])).rejects.toThrow();
+  await pg.exec("reset role; set role service_role");
+  const [{ page }] = await query("select widget_month($1,0) as page", [token]);
+  const chips = Object.values(page.days).flatMap(day => day.items.map(item => item.id));
+  expect(chips).toContain(event);
+  expect(chips).not.toContain(privateEvent);
+  expect(page.can_create).toBe(false);
+  const [{ following }] = await query("select widget_month($1,1) as following", [token]);
+  expect(following.month > page.month).toBe(true);
+  await user(viewer);
+  await query("select revoke_widget()");
+  await pg.exec("reset role; set role service_role");
+  await expect(query("select widget_month($1,0)", [token])).rejects.toThrow("Device access expired");
+});
 it("filters private events and private notifications in direct queries", async () => {
   await user(viewer);
   expect((await query("select id from events")).map((r) => r.id)).toEqual([

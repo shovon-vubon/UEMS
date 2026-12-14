@@ -55,7 +55,7 @@ test("viewport fits calendar, editing, settings and reports", async ({
   expect(errors).toEqual([]);
 });
 
-test("Settings installs the web app using the browser prompt", async ({ page }) => {
+test("Settings installs the web app using the browser prompt", async ({ page }, info) => {
   await page.goto("/calendar");
   await page.getByLabel("Username", { exact: true }).fill(process.env.ADMIN_USERNAME!);
   await page.getByLabel("Password", { exact: true }).fill(process.env.ADMIN_PASSWORD!);
@@ -72,4 +72,16 @@ test("Settings installs the web app using the browser prompt", async ({ page }) 
   await page.getByRole("button", { name: "Add to home screen" }).click();
   await expect(page.getByText("Installed on this device.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add to home screen" })).toHaveCount(0);
+  const widget = page.getByRole("button", { name: "Add calendar widget" });
+  if (info.project.name === "mobile") {
+    await expect(widget).toBeVisible();
+    const ticket = "00000000-0000-4000-8000-000000000001";
+    await page.route("**/rest/v1/rpc/begin_widget_setup", route =>
+      route.fulfill({ json: ticket }));
+    await widget.click();
+    await expect(page.getByRole("link", { name: "open it now" })).toHaveAttribute(
+      "href", new RegExp("package=org\\.uems\\.agenda;.*S.ticket=" + ticket + ";end$"));
+  } else {
+    await expect(widget).toHaveCount(0);
+  }
 });

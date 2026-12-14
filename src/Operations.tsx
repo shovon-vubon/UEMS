@@ -3,6 +3,7 @@ import Dashboard from "./Dashboard";
 import { useState, type FormEvent } from "react";
 import { DateTime } from "luxon";
 import Sessions from "./Sessions";
+import CalendarWidget from "./CalendarWidget";
 import InstallApp from "./InstallApp";
 import Organizations from "./Organizations";
 import Report from "./Report";
@@ -485,6 +486,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
           <Mfa done={refresh} />
           <Sessions zone={zone} />
           <InstallApp />
+          <CalendarWidget />
           <article>
             <div>
               <strong>{w.me.display_name}</strong>

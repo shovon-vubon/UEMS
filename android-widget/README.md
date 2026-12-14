@@ -17,8 +17,8 @@ The debug APK is app/build/outputs/apk/debug/app-debug.apk. For a managed rollou
 ## Pair a device
 
 1. Install the companion on Android 8 or later using your organization's device management or a test-device installation.
-2. On that Android device, sign in to the web workspace, open Settings and tap **Add to home screen**. Confirm placement in the launcher. If an agenda is already connected, the companion asks before replacing its connection.
-3. For launchers without a pin prompt, touch and hold the home screen, choose Widgets and add 11 Inf Div HQ. The month heading refreshes the agenda. The widget groups up to four upcoming events by date, using branch colors and workspace-local times. Tap + to open the new event form if your role supports it. Tap an event to open the web details. The browser may ask for its own organizational sign-in.
+2. On that Android device, sign in to the web workspace, open Settings and use **Download widget companion** for the first installation, then tap **Add calendar widget**. Confirm placement in the launcher. If an agenda is already connected, the companion asks before replacing its connection.
+3. For launchers without a pin prompt, touch and hold the home screen, choose Widgets and add 11 Inf Div HQ. Use the arrows to browse months and tap the month heading to return to the current month. Touch and hold the widget and drag its resize handles. Compact sizes mark days with events. Larger sizes show branch-colored event titles. Tap a day to open its agenda or an event to open its details. The browser may ask for its own organizational sign-in.
 4. Use Revoke widget in web Settings to invalidate the code. Disconnect in the companion to clear local pairing and refresh the launcher. Re-pair after expiry.
 
 Android controls update scheduling. The receiver requests periodic updates at thirty-minute intervals. Contents rendered by a launcher can remain visible until the next update. Place widgets only on approved personal devices. Physical launcher behavior is part of device acceptance.

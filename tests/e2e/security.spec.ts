@@ -85,6 +85,12 @@ test("TOTP protects direct data reads and widget access can be revoked", async (
     const r = await request.post("/api/widget", { headers, data: {} });
     expect(r.status()).toBe(200);
     expect(Array.isArray((await r.json()).events)).toBe(true);
+    const month = await request.post("/api/widget", { headers, data: { monthOffset: 1 } });
+    expect(month.status()).toBe(200);
+    const grid = await month.json();
+    expect(grid.month).toMatch(/^\d{4}-\d{2}-01$/);
+    expect(typeof grid.days).toBe("object");
+
     await a.rpc("revoke_widget");
     expect(
       (await request.post("/api/widget", { headers, data: {} })).status(),

@@ -99,9 +99,12 @@ const server = http.createServer(async (req, res) => {
       const token = (req.headers.authorization || "").replace(/^Bearer /, "");
       if (!/^[a-f0-9]{64}$/.test(token))
         return send(401, { error: "Pair this device." });
-      const { data, error } = await admin.rpc("widget_agenda", {
-        device_token: token,
-      });
+      const month = input.monthOffset;
+      if (month !== undefined && (!Number.isInteger(month) || Math.abs(month) > 1200))
+        return send(400, { error: "Invalid calendar month." });
+      const { data, error } = month === undefined
+        ? await admin.rpc("widget_agenda", { device_token: token })
+        : await admin.rpc("widget_month", { device_token: token, month_offset: month });
       if (!error) return send(200, data);
       if (error.code === "P0001" && error.message === "Device access expired")
         return send(403, { error: "Device access expired." });

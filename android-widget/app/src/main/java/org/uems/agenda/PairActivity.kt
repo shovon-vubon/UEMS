@@ -11,7 +11,6 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.WindowManager
 import android.widget.*
-import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.*
 
 class PairActivity: Activity() {
@@ -43,7 +42,7 @@ class PairActivity: Activity() {
                 setText(R.string.disconnect)
                 setOnClickListener {
                     device.clear()
-                    scope.launch { try { AgendaWidget().updateAll(applicationContext) } finally { recreate() } }
+                    scope.launch { try { refreshCalendars(applicationContext) } finally { recreate() } }
                 }
             })
         } else {
@@ -120,5 +119,5 @@ class PairActivity: Activity() {
             connect()
         }
     }
-    private fun refresh() { scope.launch { AgendaWidget().updateAll(applicationContext) } }
+    private fun refresh() { scope.launch { refreshCalendars(applicationContext) } }
 }
