@@ -87,7 +87,7 @@ export type EventRow = {
   offline_allowed: boolean;
 };
 export type Task = {
-  personal:boolean;
+  personal: boolean;
   version: number;
   id: string;
   title: string;
@@ -103,6 +103,7 @@ export type Task = {
   priority: string;
 };
 export type Notice = {
+  events: EventRow;
   id: string;
   person: string;
   kind: string;
@@ -122,7 +123,7 @@ export type Audit = {
   occurred: string;
 };
 export type Workspace = {
-  scoped: {permission:string;branch:string|null}[];
+  scoped: { permission: string; branch: string | null }[];
   v2: boolean;
   me: Person;
   org: Org;
@@ -132,22 +133,31 @@ export type Workspace = {
   events: EventRow[];
   tasks: Task[];
   notices: Notice[];
-  unread:number;
+  unread: number;
   audit: Audit[];
 };
 export async function rows<T>(
-  q: PromiseLike<{ data: T | null; error: { message: string; code?: string } | null }>,
+  q: PromiseLike<{
+    data: T | null;
+    error: { message: string; code?: string } | null;
+  }>,
 ) {
   const { data, error } = await q;
   if (error) {
     if (error.code === "P0001") throw Error(error.message);
-    if (error.code === "42501") throw Error("You do not have permission for this operation.");
-    if (error.code === "PGRST116") throw Error("The record is unavailable. Refresh and check your access.");
-    if (error.code === "23505") throw Error("A matching record already exists.");
+    if (error.code === "42501")
+      throw Error("You do not have permission for this operation.");
+    if (error.code === "PGRST116")
+      throw Error("The record is unavailable. Refresh and check your access.");
+    if (error.code === "23505")
+      throw Error("A matching record already exists.");
     if (error.code?.startsWith("23") || error.code?.startsWith("22"))
       throw Error("Check the values and selected records, then try again.");
-    if (!error.code) throw Error("Connection unavailable. Reconnect and try again.");
-    throw Error("The workspace could not complete the request. Refresh and try again.");
+    if (!error.code)
+      throw Error("Connection unavailable. Reconnect and try again.");
+    throw Error(
+      "The workspace could not complete the request. Refresh and try again.",
+    );
   }
   return data as T;
 }
@@ -161,51 +171,80 @@ export async function workspace(
   const me = (await rows(
     db.from("profiles").select("*").eq("id", id).single(),
   )) as Person;
-  if (me?.role === "viewer") me.permissions = me.permissions.filter((r) => ["audit.view", "report.view", "report.export"].includes(r));
+  if (me?.role === "viewer")
+    me.permissions = me.permissions.filter((r) =>
+      ["audit.view", "report.view", "report.export"].includes(r),
+    );
   if (!me?.active) throw Error("Account unavailable.");
-  const [org, people, branches, members, events, tasks, notices, audit, unread, scopedResult] =
-    await Promise.all([
-      rows(db.from("organizations").select("*").eq("id", me.org).single()),
-      rows(db.from("profiles").select("*").order("display_name")),
-      rows(db.from("branches").select("*").order("name")),
-      rows(db.from("memberships").select("person,branch")),
-      rows(
-        db
-          .from("events")
-          .select("*")
-          .lt("starts", to)
-          .gt("ends", from)
-          .order("starts"),
-      ),
-      rows(db.from("tasks").select("*").order("due")),
-      page === "Notifications" ? rows(
-        db
-          .from("notifications")
-          .select("*")
-          .eq("person", id)
-          .lte("due", new Date().toISOString())
-          .order("due", { ascending: false })
-          .order("id", { ascending: false })
-          .range(offset, offset + 50),
-      ) : [],
-      page === "Audit Logs" ? rows(
-        db
-          .from("audit_logs")
-          .select("*")
-          .order("id", { ascending: false })
-          .range(offset, offset + 50),
-      ) : [],
-      rows(db.rpc("inbox_unread")),
-      db.rpc("my_scoped_permissions"),
-    ]);
-  if (scopedResult.error && scopedResult.error.code !== "PGRST202") throw Error("Permission review unavailable.");
+  const [
+    org,
+    people,
+    branches,
+    members,
+    events,
+    tasks,
+    notices,
+    audit,
+    unread,
+    scopedResult,
+  ] = await Promise.all([
+    rows(db.from("organizations").select("*").eq("id", me.org).single()),
+    rows(db.from("profiles").select("*").order("display_name")),
+    rows(db.from("branches").select("*").order("name")),
+    rows(db.from("memberships").select("person,branch")),
+    rows(
+      db
+        .from("events")
+        .select("*")
+        .lt("starts", to)
+        .gt("ends", from)
+        .order("starts"),
+    ),
+    rows(db.from("tasks").select("*").order("due")),
+    page === "Notifications"
+      ? rows(
+          db
+            .from("notifications")
+            .select("*,events!inner(*)")
+            .neq("state", "Superseded")
+            .eq("person", id)
+            .lte("due", new Date().toISOString())
+            .order("due", { ascending: false })
+            .order("id", { ascending: false })
+            .range(offset, offset + 50),
+        )
+      : [],
+    page === "Audit Logs"
+      ? rows(
+          db
+            .from("audit_logs")
+            .select("*")
+            .order("id", { ascending: false })
+            .range(offset, offset + 50),
+        )
+      : [],
+    rows(db.rpc("event_unread")),
+    db.rpc("my_scoped_permissions"),
+  ]);
+  if (scopedResult.error && scopedResult.error.code !== "PGRST202")
+    throw Error("Permission review unavailable.");
   if (!org) throw Error("Organization unavailable.");
   return {
     org,
     people,
     branches,
     members,
-    events,
+    events:
+      page === "Notifications"
+        ? Array.from(
+            new Map(
+              [...events, ...notices.map((n) => n.events)].map((e) => [
+                e.id,
+                e,
+              ]),
+            ).values(),
+          )
+        : events,
     tasks,
     notices,
     unread,
@@ -217,21 +256,50 @@ export async function workspace(
 }
 export const admin = (p: Person) => ["super", "admin"].includes(p.role);
 export function capability(w: Workspace, right: string, branch?: string) {
-  if (branch && !w.branches.some(b=>b.id===branch && b.active)) return false;
+  if (branch && !w.branches.some((b) => b.id === branch && b.active))
+    return false;
   if (admin(w.me)) return true;
-  const member = !branch || w.members.some(m => m.person === w.me.id && m.branch === branch);
-  return (member && w.me.permissions.includes(right)) ||
-    w.scoped.some(s => s.permission === right && (!branch || !s.branch || s.branch === branch));
+  const member =
+    !branch ||
+    w.members.some((m) => m.person === w.me.id && m.branch === branch);
+  return (
+    (member && w.me.permissions.includes(right)) ||
+    w.scoped.some(
+      (s) =>
+        s.permission === right && (!branch || !s.branch || s.branch === branch),
+    )
+  );
 }
 export function editable(w: Workspace, e: EventRow) {
-  if (!w.branches.some(b=>b.id===e.branch && b.active)) return false;
+  if (!w.branches.some((b) => b.id === e.branch && b.active)) return false;
   if (e.visibility === "Private")
     return e.creator === w.me.id && w.me.role !== "viewer";
   return (
     admin(w.me) ||
-    ((w.me.role === "editor" || capability(w,"event.update",e.branch)) &&
+    (w.me.role === "member" &&
+      e.creator === w.me.id &&
+      e.status === "Confirmed" &&
+      ["Organization", "Selected users"].includes(e.visibility) &&
+      w.members.some((m) => m.person === w.me.id && m.branch === e.branch)) ||
+    ((w.me.role === "editor" || capability(w, "event.update", e.branch)) &&
       w.members.some((m) => m.person === w.me.id && m.branch === e.branch))
   );
+}
+export function staffBranch(
+  w: Workspace,
+  right: "event.create" | "task.create",
+) {
+  const branches = w.branches.filter(
+    (b) =>
+      b.active &&
+      (admin(w.me) ||
+        w.members.some((m) => m.person === w.me.id && m.branch === b.id)),
+  );
+  return branches.sort(
+    (a, b) =>
+      Number(capability(w, right, b.id)) - Number(capability(w, right, a.id)) ||
+      a.id.localeCompare(b.id),
+  )[0]?.id;
 }
 export const states = [
   "Draft",
@@ -269,11 +337,23 @@ export function csvCell(v: string) {
 }
 export async function api(path: string, input: unknown) {
   const session = (await db.auth.getSession()).data.session;
-  const r = await fetch("/api/" + path, {
+  const hosted = import.meta.env.VITE_HOSTED_API_ENABLED === "1";
+  const base = hosted
+    ? import.meta.env.VITE_SUPABASE_URL + "/functions/v1/api/"
+    : "/api/";
+  const r = await fetch(base + path, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      ...(session ? { Authorization: "Bearer " + session.access_token } : {}),
+      ...(hosted
+        ? { Authorization: "Bearer " + import.meta.env.VITE_SUPABASE_ANON_KEY }
+        : {}),
+      ...(session
+        ? {
+            [hosted ? "X-UEMS-Authorization" : "Authorization"]:
+              "Bearer " + session.access_token,
+          }
+        : {}),
     },
     body: JSON.stringify(input),
   });

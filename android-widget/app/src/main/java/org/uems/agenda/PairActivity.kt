@@ -87,14 +87,8 @@ class PairActivity: Activity() {
             scope.launch {
                 try {
                     val token = withContext(Dispatchers.IO) {
-                        val connection = URL(origin + "/api/widget/setup").openConnection() as HttpURLConnection
+                        val connection = widgetConnection(origin, setup = true)
                         try {
-                            connection.requestMethod = "POST"
-                            connection.instanceFollowRedirects = false
-                            connection.connectTimeout = 5000
-                            connection.readTimeout = 5000
-                            connection.doOutput = true
-                            connection.setRequestProperty("Content-Type", "application/json")
                             connection.outputStream.use { it.write(JSONObject().put("ticket",ticket).toString().toByteArray()) }
                             JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).getString("token")
                         } finally { connection.disconnect() }

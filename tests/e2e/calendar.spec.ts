@@ -48,7 +48,7 @@ test("viewer can prepare and copy a daily calendar message", async ({
     "Fictional update & reminder.",
   );
 });
-test("switches all calendar views and preserves branch filters", async ({
+test("switches all calendar views and ignores old branch filters", async ({
   page,
 }) => {
   await page.goto("/calendar");
@@ -69,10 +69,18 @@ test("switches all calendar views and preserves branch filters", async ({
     await view.selectOption(id);
     await expect(page.locator(".fc-" + cls + "-view")).toBeVisible();
   }
-  await page.getByRole("button", { name: "Filters", exact: true }).click();
-  const branch = page.getByLabel("GS Branch", { exact: true });
-  await branch.uncheck();
+  await expect(page.getByPlaceholder("Search events")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Filters" })).toHaveCount(0);
+  const count = await page.locator(".fc-event").count();
+  expect(count).toBeGreaterThan(0);
+  await page.addInitScript(() => {
+    const original = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      if (key.startsWith("branch-filter/"))
+        throw Error("Obsolete filters read");
+      return original.call(this, key);
+    };
+  });
   await page.reload();
-  await page.getByRole("button", { name: "Filters", exact: true }).click();
-  await expect(page.getByLabel("GS Branch", { exact: true })).not.toBeChecked();
+  await expect(page.locator(".fc-event")).toHaveCount(count);
 });

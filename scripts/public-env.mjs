@@ -1,5 +1,6 @@
 export function validatePublicEnv(env) {
   const allowed = [
+    "VITE_HOSTED_API_ENABLED",
     "VITE_SUPABASE_URL",
     "VITE_SUPABASE_ANON_KEY",
     "VITE_VAPID_PUBLIC_KEY",

@@ -25,22 +25,59 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.time.LocalDate
-import java.time.YearMonth
+import java.time.Instant
+import java.time.ZoneId
+import androidx.glance.appwidget.lazy.LazyColumn
+import androidx.glance.appwidget.lazy.items
+import androidx.work.Constraints
+import androidx.work.NetworkType
+import androidx.work.WorkManager
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import androidx.work.ExistingWorkPolicy
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.OneTimeWorkRequestBuilder
+import java.util.concurrent.TimeUnit
 import java.time.format.DateTimeFormatter
 
-class AgendaReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget = AgendaWidget() }
-
-private val offsetKey = intPreferencesKey("calendar-month-offset")
-private val refreshKey = longPreferencesKey("calendar-refresh")
-private val destination = ActionParameters.Key<Int>("month-offset")
-
-class SelectMonth : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        updateAppWidgetState(context, glanceId) { state ->
-            state[offsetKey] = parameters[destination] ?: 0
-            state[refreshKey] = System.nanoTime()
+private val refreshKey = longPreferencesKey("agenda-refresh")
+class AgendaReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget = AgendaWidget()
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        val periodic = PeriodicWorkRequestBuilder<AgendaUpdate>(30, TimeUnit.MINUTES)
+            .setConstraints(network).build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork("agenda-network", ExistingPeriodicWorkPolicy.KEEP, periodic)
+    }
+    override fun onDisabled(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork("agenda-network")
+        WorkManager.getInstance(context).cancelUniqueWork("agenda-midnight")
+        super.onDisabled(context)
+    }
+    override fun onReceive(context:Context, intent:Intent) {
+        when (intent.action) {
+            Intent.ACTION_DATE_CHANGED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                onEnabled(context)
+                WorkManager.getInstance(context).enqueue(OneTimeWorkRequestBuilder<AgendaUpdate>().build())
+            }
+            else -> super.onReceive(context,intent)
         }
-        AgendaWidget().update(context, glanceId)
+    }
+}
+
+class AgendaUpdate(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        refreshCalendars(applicationContext)
+        return Result.success()
+    }
+}
+
+class RefreshAgenda : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        refreshCalendars(context)
     }
 }
 
@@ -51,29 +88,23 @@ internal suspend fun refreshCalendars(context: Context) {
     }
 }
 
-internal fun monthWeeks(month: YearMonth): List<List<LocalDate>> {
-    val first = month.atDay(1)
-    val leading = first.dayOfWeek.value % 7
-    val start = first.minusDays(leading.toLong())
-    val weeks = (leading + month.lengthOfMonth() + 6) / 7
-    return (0 until weeks * 7).map { start.plusDays(it.toLong()) }.chunked(7)
+internal data class Appointment(val id:String, val title:String, val start:Instant, val end:Instant,
+    val allDay:Boolean, val important:Boolean, val location:String)
+internal fun forDay(events:List<Appointment>, day:LocalDate, zone:ZoneId):List<Appointment> {
+    val from = day.atStartOfDay(zone).toInstant()
+    val until = day.plusDays(1).atStartOfDay(zone).toInstant()
+    return events.filter { it.start < until && it.end > from }.distinctBy { it.id }.sortedBy { it.start }
 }
+private data class Agenda(val today:LocalDate, val origin:String, val name:String,
+    val zone:ZoneId, val events:List<Appointment>)
+private fun request(prefs:Preferences) = prefs[refreshKey] ?: 0L
+private data class Result(val page: Agenda? = null, val message:String = "")
 
-private data class Chip(val id: String, val title: String, val color: Color)
-private data class Day(val count: Int, val chips: List<Chip>)
-private data class CalendarPage(
-    val month: YearMonth, val today: LocalDate, val origin: String,
-    val canCreate: Boolean, val days: Map<LocalDate, Day>
-)
-private data class Request(val offset: Int, val refresh: Long)
-private fun request(prefs: Preferences) = Request(prefs[offsetKey] ?: 0, prefs[refreshKey] ?: 0L)
-private data class Result(val page: CalendarPage? = null, val message: String = "")
-
-private fun fetch(context: Context, offset: Int): Result {
+private fun fetch(context:Context):Result {
     val (origin, token) = Device(context).read() ?: return Result(message = "Connect this widget in UEMS Settings.")
     val connection = widgetConnection(origin, token)
     try {
-        connection.outputStream.use { it.write(JSONObject().put("monthOffset", offset).toString().toByteArray()) }
+        connection.outputStream.use { it.write("{}".toByteArray()) }
         when (connection.responseCode) {
             401, 403 -> {
                 Device(context).clearIfPaired(origin, token)
@@ -83,35 +114,38 @@ private fun fetch(context: Context, offset: Int): Result {
             else -> return Result(message = "Calendar unavailable. Tap to retry.")
         }
         val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-        val dates = json.getJSONObject("days")
-        val days = dates.keys().asSequence().associate { key ->
-            val day = dates.getJSONObject(key)
-            val items = day.getJSONArray("items")
-            LocalDate.parse(key) to Day(day.getInt("count"), (0 until items.length()).map {
-                val item = items.getJSONObject(it)
-                val color = Color(android.graphics.Color.parseColor(item.getString("color")))
-                Chip(item.getString("id"), item.getString("title"), color)
-            })
+        val today = LocalDate.parse(json.getString("today"))
+        val zone = ZoneId.of(json.getString("zone"))
+        val next = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val midnight = OneTimeWorkRequestBuilder<AgendaUpdate>()
+            .setInitialDelay((next - System.currentTimeMillis()).coerceAtLeast(1000), TimeUnit.MILLISECONDS).build()
+        WorkManager.getInstance(context).enqueueUniqueWork("agenda-midnight", ExistingWorkPolicy.REPLACE, midnight)
+        val items = json.getJSONArray("events")
+        val events = List(items.length()) { i ->
+            val item = items.getJSONObject(i)
+            Appointment(item.getString("id"), item.getString("title"),
+                Instant.parse(item.getString("starts")), Instant.parse(item.getString("ends")),
+                item.getBoolean("all_day"), item.getString("priority") != "Normal", item.optString("location"))
         }
-        return Result(CalendarPage(YearMonth.from(LocalDate.parse(json.getString("month"))),
-            LocalDate.parse(json.getString("today")), origin, json.getBoolean("can_create"), days))
+        if (Device(context).read() != (origin to token)) return Result(message="Reconnect in Settings.")
+        return Result(Agenda(today, origin, json.getString("organization"), zone, events))
     } finally { connection.disconnect() }
 }
 
 // Glance composes each launcher size separately. Share reads only for this widget session.
-private class MonthReader(private val context: Context) {
+private class AgendaReader(private val context: Context) {
     private val mutex = Mutex()
-    private var cached: Pair<Request, Result>? = null
-    suspend fun read(key: Request): Result = mutex.withLock {
+    private var cached: Pair<Long, Result>? = null
+    suspend fun read(key: Long): Result = mutex.withLock {
         cached?.takeIf { it.first == key }?.second ?: withContext(Dispatchers.IO) {
-            try { fetch(context, key.offset) }
+            try { fetch(context) }
             catch (_: java.io.IOException) { Result(message = "Calendar unavailable. Tap to retry.") }
             catch (_: Exception) { Result(message = "Open UEMS Settings to reconnect the widget.") }
         }.also { cached = key to it }
     }
 }
 
-internal enum class MonthLayout(val minimum: DpSize, val textLines: Int) {
+internal enum class AgendaLayout(val minimum: DpSize, val textLines: Int) {
     Compact(DpSize(160.dp, 155.dp), 0),
     Standard(DpSize(210.dp, 235.dp), 1),
     Expanded(DpSize(290.dp, 345.dp), 2);
@@ -124,21 +158,21 @@ internal enum class MonthLayout(val minimum: DpSize, val textLines: Int) {
 }
 
 class AgendaWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Responsive(MonthLayout.entries.map { it.minimum }.toSet())
+    override val sizeMode = SizeMode.Responsive(AgendaLayout.entries.map { it.minimum }.toSet())
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val initialKey = request(getAppWidgetState(context, PreferencesGlanceStateDefinition, id))
-        val reader = MonthReader(context)
+        val reader = AgendaReader(context)
         val initial = reader.read(initialKey)
         provideContent {
             val key = request(currentState<Preferences>())
             key(key) {
-                var result by remember { mutableStateOf(if (key == initialKey) initial else Result(message = "Loading calendar…")) }
-                LaunchedEffect(key) { result = reader.read(key) }
+                val updates = remember(key) { kotlinx.coroutines.flow.flow { emit(reader.read(key)) } }
+                val result by updates.collectAsState(if (key == initialKey) initial else Result(message = "Loading agenda…"))
                 val page = result.page
                 val shell = GlanceModifier.fillMaxSize().cornerRadius(16.dp).background(Color(0xfff5f8ff)).padding(5.dp)
-                if (page != null) MonthGrid(shell, page, key.offset)
-                else Box(shell.clickable(monthAction(key.offset)), contentAlignment = Alignment.Center) {
+                if (page != null) AgendaList(shell, page)
+                else Box(shell.clickable(actionRunCallback<RefreshAgenda>()), contentAlignment = Alignment.Center) {
                     Text(result.message, style = TextStyle(color = ink, fontSize = 14.sp))
                 }
             }
@@ -149,8 +183,6 @@ class AgendaWidget : GlanceAppWidget() {
 private val ink = ColorProvider(Color(0xff1c293a))
 private val muted = ColorProvider(Color(0xff526478))
 private val blue = Color(0xff174ea6)
-private fun monthAction(offset: Int) = actionRunCallback<SelectMonth>(
-    actionParametersOf(destination to offset.coerceIn(-1200, 1200)))
 private fun openPage(origin: String, path: String, day: LocalDate, event: String? = null): Action {
     val uri = Uri.parse(origin + path).buildUpon().appendQueryParameter("day", day.toString())
     if (event != null) uri.appendQueryParameter("event", event)
@@ -158,45 +190,50 @@ private fun openPage(origin: String, path: String, day: LocalDate, event: String
 }
 
 @Composable
-private fun MonthGrid(shell: GlanceModifier, page: CalendarPage, offset: Int) {
-    val size = LocalSize.current
-    val lines = MonthLayout.forSize(size).textLines
+private fun AgendaList(shell:GlanceModifier, page:Agenda) {
+    val layout = AgendaLayout.forSize(LocalSize.current)
+    val dateFormat = DateTimeFormatter.ofPattern("EEE, d MMM")
+    val timeFormat = DateTimeFormatter.ofPattern("HH:mm").withZone(page.zone)
+    val calendar = openPage(page.origin, "/calendar", page.today)
     Column(shell) {
-        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(page.month.format(DateTimeFormatter.ofPattern(if (lines == 0) "MMM yy" else "MMMM yyyy")),
-                GlanceModifier.defaultWeight().clickable(monthAction(0)), maxLines = 1,
-                style = TextStyle(color = ink, fontWeight = FontWeight.Bold, fontSize = if (lines == 0) 15.sp else 19.sp))
-            HeaderButton("‹", "Previous month", monthAction(offset - 1))
-            HeaderButton("›", "Next month", monthAction(offset + 1))
-            if (page.canCreate) HeaderButton("+", "New event", openPage(page.origin, "/calendar",
-                if (YearMonth.from(page.today) == page.month) page.today else page.month.atDay(1), "new"))
+        Row(GlanceModifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+            Column(GlanceModifier.defaultWeight().clickable(calendar)) {
+                Text(page.name, maxLines=1, style=TextStyle(color=ink,fontWeight=FontWeight.Bold,fontSize=13.sp))
+                Text(page.today.format(dateFormat),style=TextStyle(color=muted,fontSize=11.sp))
+            }
+            HeaderButton("↻","Refresh agenda",actionRunCallback<RefreshAgenda>())
+            HeaderButton("+","Open calendar",calendar)
         }
-        Row(GlanceModifier.fillMaxWidth()) {
-            for (name in listOf("S","M","T","W","T","F","S"))
-                Text(name, GlanceModifier.defaultWeight(), style = TextStyle(color = muted, fontSize = 10.sp, textAlign = TextAlign.Center))
-        }
-        for (week in monthWeeks(page.month)) {
-            Row(GlanceModifier.defaultWeight().fillMaxWidth()) {
-                for (date in week) {
-                    val day = page.days[date]
-                    val today = date == page.today
-                    Column(GlanceModifier.defaultWeight().fillMaxHeight().padding(1.dp)
-                        .background(if (today) Color(0xffd4e3ff) else Color.White)
-                        .clickable(openPage(page.origin, "/today", date)), horizontalAlignment = Alignment.Horizontal.CenterHorizontally) {
-                        val label = date.dayOfMonth.toString() + if (lines == 0 && day != null) "•" else ""
-                        Text(label, maxLines = 1, style = TextStyle(fontSize = if (lines == 0) 11.sp else 13.sp,
-                            fontWeight = if (today || day != null) FontWeight.Bold else FontWeight.Normal,
-                            color = if (today) ColorProvider(blue) else if (date.month != page.month.month) muted else ink))
-                        if (day != null) for ((index, chip) in day.chips.take(lines).withIndex()) {
-                            val luminance = android.graphics.Color.luminance(android.graphics.Color.rgb(
-                                (chip.color.red*255).toInt(), (chip.color.green*255).toInt(), (chip.color.blue*255).toInt()))
-                            val overflow = if (index == lines - 1 && day.count > lines) "+${day.count-lines} " else ""
-                            Text(overflow + chip.title, GlanceModifier.fillMaxWidth().background(chip.color)
-                                .clickable(openPage(page.origin, "/agenda", date, chip.id)).padding(horizontal = 1.dp),
-                                maxLines = 1, style = TextStyle(fontSize = 10.sp,
-                                    color = ColorProvider(if (luminance > 0.18f) Color.Black else Color.White)))
-                        }
+        LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight()) {
+            for (index in 0..1) {
+                val day = page.today.plusDays(index.toLong())
+                val label = if (index==0) "Today" else "Tomorrow"
+                val events = forDay(page.events,day,page.zone)
+                item {
+                    Text(label.uppercase()+" · "+day.format(dateFormat),
+                        GlanceModifier.fillMaxWidth().background(if(index==0) Color(0xffdceaff) else Color(0xffe3ede8)).padding(4.dp),
+                        style=TextStyle(color=ink,fontWeight=FontWeight.Bold,fontSize=12.sp))
+                }
+                if (events.isEmpty()) item {
+                    Text("No events scheduled "+label.lowercase()+".",GlanceModifier.padding(5.dp),
+                        style=TextStyle(color=muted,fontSize=12.sp))
+                }
+                items(events.take(35)) { e ->
+                    val time = if(e.allDay) "All day" else {
+                        val from = if (e.start.atZone(page.zone).toLocalDate()<day) "00:00" else timeFormat.format(e.start)
+                        val until = if(e.end.atZone(page.zone).toLocalDate()>day) "24:00" else timeFormat.format(e.end)
+                        from+" – "+until
                     }
+                    Column(GlanceModifier.fillMaxWidth().clickable(openPage(page.origin,"/calendar",day,e.id)).padding(5.dp)) {
+                        Text(time+if(e.important) "  ★" else "",style=TextStyle(color=ColorProvider(blue),fontSize=12.sp))
+                        Text(e.title, maxLines=layout.textLines+1,style=TextStyle(color=ink,fontSize=14.sp))
+                        if(layout.textLines>0 && e.location.isNotBlank())
+                            Text(e.location,maxLines=1,style=TextStyle(color=muted,fontSize=12.sp))
+                    }
+                }
+                if(events.size>35) item {
+                    Text("View all ("+events.size+")",GlanceModifier.fillMaxWidth().clickable(openPage(page.origin,"/agenda",day)).padding(6.dp),
+                        style=TextStyle(color=ColorProvider(blue)))
                 }
             }
         }
@@ -206,7 +243,7 @@ private fun MonthGrid(shell: GlanceModifier, page: CalendarPage, offset: Int) {
 @Composable
 private fun HeaderButton(label: String, description: String, action: Action) {
     Box(GlanceModifier.width(if (LocalSize.current.width < 230.dp) 24.dp else 36.dp).height(
-        if (LocalSize.current.height < MonthLayout.Standard.minimum.height) 23.dp else 36.dp).clickable(action)
+        if (LocalSize.current.height < AgendaLayout.Standard.minimum.height) 23.dp else 36.dp).clickable(action)
         .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
         Text(label, style = TextStyle(color = ColorProvider(blue), fontSize = 18.sp))
     }

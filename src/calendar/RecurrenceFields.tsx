@@ -10,7 +10,7 @@ export default function RecurrenceFields() {
           value={frequency}
           onChange={(e) => set(e.target.value)}
         >
-          <option value="">Once</option>
+          <option value="">Does not repeat</option>
           {["Daily", "Weekly", "Monthly", "Yearly"].map((f) => (
             <option key={f}>{f}</option>
           ))}

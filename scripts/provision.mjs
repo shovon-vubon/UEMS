@@ -109,7 +109,7 @@ if (demo) {
           priority: i % 4 ? "Normal" : "Important",
           status: i % 6 === 5 ? "Forecast" : "Confirmed",
           visibility: "Organization",
-          reminders: i % 4 ? [] : [15],
+          reminders: i % 4 || start - 900000 <= Date.now() ? [] : [15],
           series_id: i % 8 === 0 ? series : null,
         };
       }),

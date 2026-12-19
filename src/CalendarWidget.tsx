@@ -1,7 +1,7 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { db, rows } from "./data";
 
-const installer = "uems-widget-pilot-1.2.apk";
+const installer = "uems-widget-2.2.apk";
 
 export default function CalendarWidget() {
   const [busy, setBusy] = useState(false);
@@ -56,8 +56,8 @@ export default function CalendarWidget() {
       <div>
         <strong>Home screen calendar widget</strong>
         <small>
-          View the month on your Android home screen. Touch and hold the widget,
-          then drag its edges to resize it.
+          See today and tomorrow on your Android home screen. Touch and hold the
+          widget, then drag its edges to resize it.
         </small>
         {import.meta.env.VITE_HOSTED_API_ENABLED === "1" && (
           <button disabled={busy} onClick={download}>

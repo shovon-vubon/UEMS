@@ -77,15 +77,21 @@ test("TOTP protects direct data reads and widget access can be revoked", async (
     expect(pair.error).toBeNull();
     const setup = await a.rpc("begin_widget_setup");
     expect(setup.error).toBeNull();
-    const redeem = () => request.post("/api/widget/setup", { data: { ticket: setup.data } });
+    const redeem = () =>
+      request.post("/api/widget/setup", { data: { ticket: setup.data } });
     const connected = await redeem();
     expect(connected.status()).toBe(200);
     expect((await redeem()).status()).toBe(400);
-    const headers = { Authorization: "Bearer " + (await connected.json()).token };
+    const headers = {
+      Authorization: "Bearer " + (await connected.json()).token,
+    };
     const r = await request.post("/api/widget", { headers, data: {} });
     expect(r.status()).toBe(200);
     expect(Array.isArray((await r.json()).events)).toBe(true);
-    const month = await request.post("/api/widget", { headers, data: { monthOffset: 1 } });
+    const month = await request.post("/api/widget", {
+      headers,
+      data: { monthOffset: 1 },
+    });
     expect(month.status()).toBe(200);
     const grid = await month.json();
     expect(grid.month).toMatch(/^\d{4}-\d{2}-01$/);
@@ -105,56 +111,162 @@ test("TOTP protects direct data reads and widget access can be revoked", async (
   }
 });
 
-test("tenant MFA policy permits bootstrap and requires verification for administration", async ({ request, page }, info) => {
+test("tenant MFA policy permits bootstrap and requires verification for administration", async ({
+  request,
+  page,
+}, info) => {
   test.skip(info.project.name === "mobile", "The Auth integration runs once.");
   const url = process.env.VITE_SUPABASE_URL!;
   const service = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const root = await request.post("/api/login", { data: {
-    username: process.env.ADMIN_USERNAME, password: process.env.ADMIN_PASSWORD,
-  }});
+  const root = await request.post("/api/login", {
+    data: {
+      username: process.env.ADMIN_USERNAME,
+      password: process.env.ADMIN_PASSWORD,
+    },
+  });
   expect(root.status()).toBe(200);
   const username = "policy." + Date.now().toString(36);
   const password = randomBytes(24).toString("hex");
   const org = await request.post("/api/organization", {
-    headers: {Authorization: "Bearer " + (await root.json()).access_token},
-    data: {org_name: "Fictional enrollment", username, password, display_name: "Fixture administrator"},
+    headers: { Authorization: "Bearer " + (await root.json()).access_token },
+    data: {
+      org_name: "Fictional enrollment",
+      username,
+      password,
+      display_name: "Fixture administrator",
+    },
   });
   expect(org.status()).toBe(201);
-  const {id} = await org.json();
-  expect((await service.from("organizations").update({privileged_mfa_required:true}).eq("id",id).select("id").single()).error).toBeNull();
-  expect((await request.post("/api/login", {data:{username,password:"fictional-wrong-password"}})).status()).toBe(401);
-  const login = await request.post("/api/login", {data:{username,password}});
+  const { id } = await org.json();
+  expect(
+    (
+      await service
+        .from("organizations")
+        .update({ privileged_mfa_required: true })
+        .eq("id", id)
+        .select("id")
+        .single()
+    ).error,
+  ).toBeNull();
+  expect(
+    (
+      await request.post("/api/login", {
+        data: { username, password: "fictional-wrong-password" },
+      })
+    ).status(),
+  ).toBe(401);
+  const login = await request.post("/api/login", {
+    data: { username, password },
+  });
   const session = await login.json();
-  const client = createClient(url,process.env.VITE_SUPABASE_ANON_KEY!,{auth:{persistSession:false}});
+  const client = createClient(url, process.env.VITE_SUPABASE_ANON_KEY!, {
+    auth: { persistSession: false },
+  });
   await client.auth.setSession(session);
   expect((await client.rpc("privileged_mfa_required")).data).toBe(true);
   expect((await client.from("organizations").select("id")).data).toEqual([]);
-  expect((await request.post("/api/accounts",{headers:{Authorization:"Bearer "+session.access_token},data:{}})).status()).toBe(403);
-  const factor = await client.auth.mfa.enroll({factorType:"totp"});
+  expect(
+    (
+      await request.post("/api/accounts", {
+        headers: { Authorization: "Bearer " + session.access_token },
+        data: {},
+      })
+    ).status(),
+  ).toBe(403);
+  const factor = await client.auth.mfa.enroll({ factorType: "totp" });
   expect(factor.error).toBeNull();
-  expect((await client.auth.mfa.challengeAndVerify({factorId:factor.data!.id,code:totp(factor.data!.totp.secret)})).error).toBeNull();
-  expect((await client.from("organizations").select("id")).data).toEqual([{id}]);
-  const {data: verified} = await client.auth.getSession();
-  const receipts = Array.from({length: 55}, (_, i) => ({
-    org: id, person: verified.session!.user.id,
-    kind: "Fixture page " + i, due: new Date(Date.now() - i * 1000).toISOString(),
-    available: new Date().toISOString(), state: "In-app only", dedup: crypto.randomUUID(),
+  expect(
+    (
+      await client.auth.mfa.challengeAndVerify({
+        factorId: factor.data!.id,
+        code: totp(factor.data!.totp.secret),
+      })
+    ).error,
+  ).toBeNull();
+  expect((await client.from("organizations").select("id")).data).toEqual([
+    { id },
+  ]);
+  const { data: verified } = await client.auth.getSession();
+  const branch = await service
+    .from("branches")
+    .insert({ org: id, name: "Fictional team", color: "#123456" })
+    .select("id")
+    .single();
+  expect(branch.error).toBeNull();
+  const appointment = await service
+    .from("events")
+    .insert({
+      org: id,
+      creator: verified.session!.user.id,
+      branch: branch.data!.id,
+      title: "Outside calendar range",
+      starts: "2031-02-01T09:00Z",
+      ends: "2031-02-01T10:00Z",
+      visibility: "Organization",
+    })
+    .select("id")
+    .single();
+  expect(appointment.error).toBeNull();
+  const receipts = Array.from({ length: 56 }, (_, i) => ({
+    event_id: i === 55 ? null : appointment.data!.id,
+    org: id,
+    person: verified.session!.user.id,
+    kind: "Fixture page " + i,
+    due: new Date(Date.now() - i * 1000).toISOString(),
+    available: new Date().toISOString(),
+    state: "In-app only",
+    dedup: crypto.randomUUID(),
   }));
-  expect((await service.from("notifications").insert(receipts)).error).toBeNull();
+  expect(
+    (await service.from("notifications").insert(receipts)).error,
+  ).toBeNull();
   await page.addInitScript((activeSession) => {
     sessionStorage.setItem("uems.auth", JSON.stringify(activeSession));
   }, verified.session);
   await page.goto("/notifications");
-  await expect(page.getByText("Fixture page 0", {exact:true})).toBeVisible();
-  await expect(page.getByText("Fixture page 54", {exact:true})).toHaveCount(0);
-  await page.getByRole("button", {name:"Next page"}).click();
-  await expect(page.getByText("Fixture page 54", {exact:true})).toBeVisible();
-  await page.getByRole("button", {name:"Previous page"}).click();
-  await expect(page.getByText("Fixture page 0", {exact:true})).toBeVisible();
-  expect((await service.from("profiles").update({active:false}).eq("id",verified.session!.user.id).select("id").single()).error).toBeNull();
+  await expect(page.locator(".notice-row")).toHaveCount(50);
+  await expect(
+    page.getByRole("button", { name: "Notifications, 5 unread" }),
+  ).toHaveCount(1);
+  const newest = page.locator(".notice-row").first();
+  await expect(newest).toContainText("01 Feb 2031");
+  await expect(newest).toContainText("15:00");
+  await expect(newest).toContainText("16:00");
+  const due = new Date(receipts[0].due).toLocaleTimeString("en-GB", {
+    timeZone: "Asia/Dhaka",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  await expect(newest.locator("small")).toContainText(due);
+  await newest.click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "Outside calendar range",
+  );
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(page.locator(".notice-row")).toHaveCount(5);
+  await expect(
+    page.getByRole("button", { name: "Notifications, 0 unread" }),
+  ).toHaveCount(1);
+  await page.getByRole("button", { name: "Previous page" }).click();
+  await expect(page.locator(".notice-row")).toHaveCount(50);
+  expect(
+    (
+      await service
+        .from("profiles")
+        .update({ active: false })
+        .eq("id", verified.session!.user.id)
+        .select("id")
+        .single()
+    ).error,
+  ).toBeNull();
   expect((await client.from("organizations").select("id")).data).toEqual([]);
-  expect((await request.post("/api/login", {data:{username,password}})).status()).toBe(401);
+  expect(
+    (
+      await request.post("/api/login", { data: { username, password } })
+    ).status(),
+  ).toBe(401);
   await client.auth.signOut();
 });

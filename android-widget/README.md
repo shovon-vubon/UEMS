@@ -18,7 +18,7 @@ The debug APK is app/build/outputs/apk/debug/app-debug.apk. For a managed rollou
 
 1. Install the companion on Android 8 or later using your organization's device management or a test-device installation.
 2. On that Android device, sign in to the web workspace, open Settings and use **Download widget companion** for the first installation, then tap **Add calendar widget**. Confirm placement in the launcher. If an agenda is already connected, the companion asks before replacing its connection.
-3. For launchers without a pin prompt, touch and hold the home screen, choose Widgets and add 11 Inf Div HQ. Use the arrows to browse months and tap the month heading to return to the current month. Touch and hold the widget and drag its resize handles. Compact sizes mark days with events. Larger sizes show branch-colored event titles. Tap a day to open its agenda or an event to open its details. The browser may ask for its own organizational sign-in.
+3. Choose Widgets and add 11 Inf Div HQ. Resize with the launcher handles. Scroll Today and Tomorrow, tap an event for details, or tap + for the calendar. See the [2.2 guide](../docs/V2.2_WIDGET_GUIDE.md).
 4. Use Revoke widget in web Settings to invalidate the code. Disconnect in the companion to clear local pairing and refresh the launcher. Re-pair after expiry.
 
 Android controls update scheduling. The receiver requests periodic updates at thirty-minute intervals. Contents rendered by a launcher can remain visible until the next update. Place widgets only on approved personal devices. Physical launcher behavior is part of device acceptance.

@@ -5,21 +5,9 @@ import list from "@fullcalendar/list";
 import interaction from "@fullcalendar/interaction";
 import luxon from "@fullcalendar/luxon3";
 import { useEffect, useRef, useState } from "react";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Search,
-  SlidersHorizontal,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { DateTime } from "luxon";
-import {
-  changeEvent,
-  editable,
-  states,
-  priorities,
-  type Workspace,
-  type EventRow,
-} from "./data";
+import { changeEvent, editable, type Workspace, type EventRow } from "./data";
 import { Empty } from "./common";
 import DailyMessage from "./calendar/DailyMessage";
 export default function Calendar({
@@ -44,24 +32,7 @@ export default function Calendar({
     [view, setView] = useState(
       page === "Calendar" ? "dayGridMonth" : "listWeek",
     ),
-    [filters, show] = useState(false),
-    [search, find] = useState(""),
-    [status, setStatus] = useState(""),
-    [priority, setPriority] = useState(""),
-    [participant, selectParticipant] = useState(""),
-    [tasks, setTasks] = useState(page !== "Calendar"),
-    [archived, setArchived] = useState(false);
-  const key = "branch-filter/" + w.me.id;
-  const [hidden, hide] = useState<string[]>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(key) || "[]");
-      return Array.isArray(saved)
-        ? saved.filter((id) => typeof id === "string")
-        : [];
-    } catch {
-      return [];
-    }
-  });
+    tasks = page !== "Calendar";
   const [message, msg] = useState("");
   const [reportOpen, setReportOpen] = useState(false);
   useEffect(() => {
@@ -70,25 +41,8 @@ export default function Calendar({
   const date = DateTime.fromISO(day, { zone }),
     events = w.events.filter(
       (e) =>
-        e.archived === archived &&
-        !hidden.includes(e.branch) &&
-        (!status || e.status === status) &&
-        (!priority || e.priority === priority) &&
-        (!participant ||
-          e.creator === participant ||
-          e.participants.includes(participant)) &&
-        [
-          e.title,
-          e.location,
-          e.description,
-          e.status,
-          e.priority,
-          w.people.find((p) => p.id === e.creator)?.display_name,
-          w.branches.find((b) => b.id === e.branch)?.name,
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(search.toLowerCase()) &&
+        !e.archived &&
+        e.status !== "Cancelled" &&
         (page !== "Forecast Events" || e.status === "Forecast") &&
         (page !== "Upcoming Events" || Date.parse(e.ends) > Date.now()),
     );
@@ -124,15 +78,7 @@ export default function Calendar({
       Date.parse(e.ends) > +date.startOf("day"),
   );
   const filteredTasks = w.tasks.filter(
-    (t) =>
-      !hidden.includes(t.branch) &&
-      !["Cancelled", "Completed"].includes(t.status) &&
-      (!participant || t.assignee === participant) &&
-      (!priority || t.priority === priority) &&
-      [t.title, t.description]
-        .join(" ")
-        .toLowerCase()
-        .includes(search.toLowerCase()),
+    (t) => !["Cancelled", "Completed"].includes(t.status),
   );
   const groupDate = (e: EventRow) =>
     DateTime.fromMillis(
@@ -144,8 +90,7 @@ export default function Calendar({
       tasks &&
       Date.parse(t.due) >= +date.startOf("day") &&
       Date.parse(t.due) < +until &&
-      !["Cancelled", "Completed"].includes(t.status) &&
-      !hidden.includes(t.branch),
+      !["Cancelled", "Completed"].includes(t.status),
   );
   const days = Array.from(
     new Set([
@@ -207,94 +152,18 @@ export default function Calendar({
           </select>
         </div>
       </div>
-      <div className="searchbar">
-        <label>
-          <Search size={17} />
-          <input
-            placeholder="Search events"
-            aria-label="Search events"
-            value={search}
-            onChange={(e) => find(e.target.value)}
-          />
-        </label>
-        <button onClick={() => show(!filters)} aria-expanded={filters}>
-          <SlidersHorizontal size={15} /> Filters
-        </button>
+      <div className="toolbar">
         {page === "Calendar" && (
           <button onClick={() => setReportOpen(true)}>Daily message</button>
         )}
       </div>
       {reportOpen && (
-        <DailyMessage day={day} zone={zone} org={w.me.org} close={() => setReportOpen(false)} />
-      )}
-      {filters && (
-        <div className="filters">
-          <select
-            aria-label="Filter participant"
-            value={participant}
-            onChange={(e) => selectParticipant(e.target.value)}
-          >
-            <option value="">All participants</option>
-            {w.people.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.display_name}
-              </option>
-            ))}
-          </select>
-          {w.branches.map((b) => (
-            <label key={b.id}>
-              <input
-                type="checkbox"
-                checked={!hidden.includes(b.id)}
-                onChange={() => {
-                  const a = hidden.includes(b.id)
-                    ? hidden.filter((x) => x !== b.id)
-                    : [...hidden, b.id];
-                  hide(a);
-                  localStorage.setItem(key, JSON.stringify(a));
-                }}
-              />
-              <i style={{ background: b.color }} />
-              {b.name}
-            </label>
-          ))}
-          <select
-            aria-label="Filter status"
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-          >
-            <option value="">All statuses</option>
-            {states.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-          <select
-            aria-label="Filter priority"
-            value={priority}
-            onChange={(e) => setPriority(e.target.value)}
-          >
-            <option value="">All priorities</option>
-            {priorities.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-          <label>
-            <input
-              type="checkbox"
-              checked={tasks}
-              onChange={(e) => setTasks(e.target.checked)}
-            />{" "}
-            Task deadlines
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={archived}
-              onChange={(e) => setArchived(e.target.checked)}
-            />{" "}
-            Archived events
-          </label>
-        </div>
+        <DailyMessage
+          day={day}
+          zone={zone}
+          org={w.me.org}
+          close={() => setReportOpen(false)}
+        />
       )}
       {message && <p role="alert">{message}</p>}
       {agenda ? (
@@ -340,7 +209,7 @@ export default function Calendar({
                       </small>
                     </span>
                     <em>
-                      {e.priority !== "Normal" ? e.priority + " · " : ""}
+                      {e.priority !== "Normal" ? "★ Important · " : ""}
                       {e.status}
                     </em>
                   </button>
@@ -372,7 +241,7 @@ export default function Calendar({
           events={[
             ...events.map((e) => ({
               id: e.id,
-              title: e.title,
+              title: (e.priority !== "Normal" ? "★ " : "") + e.title,
               start: e.starts,
               end: e.ends,
               allDay: e.all_day,
@@ -391,7 +260,9 @@ export default function Calendar({
           ]}
           navLinks={!!create && view === "dayGridMonth"}
           navLinkHint={(label) => "Create on " + label}
-          navLinkDayClick={(date) => create?.(DateTime.fromJSDate(date, { zone }).toISODate()!)}
+          navLinkDayClick={(date) =>
+            create?.(DateTime.fromJSDate(date, { zone }).toISODate()!)
+          }
           dateClick={create && (({ dateStr }) => create(dateStr))}
           dayMaxEvents={3}
           eventClick={(a) => {

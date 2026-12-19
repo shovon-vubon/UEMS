@@ -304,7 +304,6 @@ aside nav button,
 .top,
 .toolbar,
 .page-title,
-.searchbar,
 article,
 footer,
 dialog header {
@@ -346,37 +345,18 @@ dialog header {
 .page-title small {
   font-size: 13px;
 }
-.toolbar,
-.searchbar,
-.filters {
+.toolbar {
   margin-bottom: 14px;
   flex-wrap: wrap;
 }
 .toolbar > div,
-.date-controls,
-.filters,
-.searchbar label {
+.date-controls {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-.searchbar label {
-  border: 1px solid var(--line);
-  background: var(--panel);
-  border-radius: 8px;
-  padding-left: 12px;
-}
-.searchbar input {
-  border: 0;
-  max-width: 190px;
-}
-.filters {
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
-}
+
 i {
   display: inline-block;
   width: 9px;
@@ -549,7 +529,8 @@ td {
     position: fixed;
     z-index: 9;
     inset: 0 auto 0 0;
-    padding-block: calc(26px + env(safe-area-inset-top, 0px)) calc(26px + env(safe-area-inset-bottom, 0px));
+    padding-block: calc(26px + env(safe-area-inset-top, 0px))
+      calc(26px + env(safe-area-inset-bottom, 0px));
     overscroll-behavior-y: contain;
     width: 235px;
     overflow: auto;
@@ -650,7 +631,6 @@ td {
   aside,
   .top,
   .mobile-nav,
-  .filters,
   button,
   .page-title {
     display: none !important;
@@ -668,22 +648,135 @@ td {
 }
 
 .fab {
-  display: none;
+  display: grid;
+  position: fixed;
+  bottom: calc(
+    var(--bottom-nav-height, env(safe-area-inset-bottom, 0px)) + 1rem
+  );
+  right: 17px;
+  z-index: 7;
+  margin: 0;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  padding: 0;
+  border-radius: 50%;
+  box-shadow: 0 2px 9px #0003;
 }
-@media (max-width: 800px) {
-  .fab {
+.workspace {
+  padding-bottom: 5rem;
+}
+button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--panel);
+}
+fieldset {
+  min-width: 0;
+}
+dialog.compact {
+  width: min(24rem, 94vw);
+}
+.create-actions {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.6rem;
+}
+.create-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+dialog {
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+dialog form :is(input, select, textarea),
+dialog form > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.viewer-options {
+  max-height: 10rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.viewer-options label,
+.inline-check {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 38px;
+}
+.reminder-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.reminder-row input {
+  width: 6rem;
+}
+.reminder-row select {
+  width: auto;
+}
+.event-form textarea {
+  field-sizing: content;
+  max-height: 10rem;
+}
+.event-form .field {
+  margin: 7px 0;
+}
+.event-form :is(fieldset, .viewers) {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 0.5rem 0.75rem;
+  margin: 0.6rem 0;
+}
+.viewers summary {
+  font-weight: 600;
+  font-size: 0.9rem;
+  padding: 0.25rem 0;
+}
+.viewers input[type="search"] {
+  width: 100%;
+}
+.event-form footer [role="alert"] {
+  flex: 1 1 100%;
+  margin: 0;
+}
+dialog:has(.event-form) {
+  padding-bottom: 0;
+  scroll-padding-bottom: 5rem;
+}
+dialog h2,
+dialog p,
+dialog small {
+  overflow-wrap: anywhere;
+}
+.event-form footer {
+  border-top: 1px solid var(--line);
+  margin-top: 0.75rem;
+  position: sticky;
+  bottom: 0;
+  background: var(--panel);
+  padding-block: 0.5rem;
+}
+.notice-row {
+  display: grid;
+  text-align: left;
+  width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  gap: 0.25rem;
+  margin-bottom: 0.6rem;
+}
+@media (max-width: 480px) {
+  .event-form .pair {
     display: grid;
-    position: fixed;
-    bottom: calc(var(--bottom-nav-height) + 6px);
-    right: 17px;
-    z-index: 7;
-    margin: 0;
-    place-items: center;
-    width: 3rem;
-    height: 3rem;
-    padding: 0;
-    border-radius: 50%;
-    box-shadow: 0 2px 9px #0003;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -699,42 +792,89 @@ td {
   overflow-wrap: anywhere;
 }
 @media (max-width: 800px) {
-  .toolbar input,
-  .filters input,
-  .filters select {
+  .toolbar input {
     max-width: 100%;
   }
   .agenda-row {
     flex-wrap: wrap;
   }
-  .searchbar label {
-    max-width: 100%;
-  }
 }
 
 /* FullCalendar supplies its own table layout for the seven day columns. */
-.fc table { margin: 0; border-radius: 0; background: transparent; }
-.fc :is(th, td) { padding: 0; }
-.fc .fc-daygrid-day-frame { min-height: clamp(3.75rem, 8vh, 7rem); }
-.fc .fc-daygrid-day-events { min-width: 0; }
-.workspace :is(input, select, textarea), .toolbar > div { max-width: 100%; }
-.page-title, article { flex-wrap: wrap; }
-.page-title h1 { font-size: clamp(1.6rem, 4vw, 2.25rem); }
-.top > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.top > div, button svg { flex-shrink: 0; }
-dialog { padding: clamp(.875rem, 3vw, 1.375rem); }
-.field, .pair > *, .signin form { min-width: 0; }
+.fc table {
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.fc :is(th, td) {
+  padding: 0;
+}
+.fc .fc-daygrid-day-frame {
+  min-height: clamp(3.75rem, 8vh, 7rem);
+}
+.fc .fc-daygrid-day-events {
+  min-width: 0;
+}
+.workspace :is(input, select, textarea),
+.toolbar > div {
+  max-width: 100%;
+}
+.page-title,
+article {
+  flex-wrap: wrap;
+}
+.page-title h1 {
+  font-size: clamp(1.6rem, 4vw, 2.25rem);
+}
+.top > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.top > div,
+button svg {
+  flex-shrink: 0;
+}
+dialog {
+  padding: clamp(0.875rem, 3vw, 1.375rem);
+}
+.field,
+.pair > *,
+.signin form {
+  min-width: 0;
+}
 @media (pointer: coarse) {
-  button, .toolbar select { min-height: 44px; }
-  button.icon { min-width: 44px; }
+  button,
+  .toolbar select {
+    min-height: 44px;
+  }
+  button.icon {
+    min-width: 44px;
+  }
 }
 @media (max-width: 800px) {
-  .mobile-nav button { flex: 1 1 0; min-width: 0; padding-inline: 2px; gap: 2px; }
-  .workspace { padding-bottom: calc(var(--bottom-nav-height) + 4.25rem); }
-  .top > div { gap: clamp(2px, 1vw, 10px); }
-  .fc .fc-daygrid-event { overflow: hidden; }
-  .searchbar label { flex: 1 1 12rem; flex-wrap: nowrap; min-width: 0; }
-  .searchbar input { min-width: 0; width: 100%; }
-  .signin { padding-inline: clamp(1rem, 5vw, 2.25rem); }
-  .agenda-row span { min-width: 0; overflow-wrap: anywhere; }
+  .mobile-nav button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 2px;
+    gap: 2px;
+  }
+  .workspace {
+    padding-bottom: calc(var(--bottom-nav-height) + 4.25rem);
+  }
+  .top > div {
+    gap: clamp(2px, 1vw, 10px);
+  }
+  .fc .fc-daygrid-event {
+    overflow: hidden;
+  }
+
+  .signin {
+    padding-inline: clamp(1rem, 5vw, 2.25rem);
+  }
+  .agenda-row span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
 }

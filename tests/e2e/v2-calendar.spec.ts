@@ -19,16 +19,17 @@ test("recurring appointment persists and synchronization reads stay scoped to th
     .getByLabel("Password", { exact: true })
     .fill(process.env.DEMO_PASSWORD!);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.getByRole("button", { name: "New event", exact: true }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Create Event", exact: true }).click();
   const title = "Fictional monthly appointment " + Date.now().toString(36);
   await page.getByLabel("Event title").fill(title);
-  await page.getByText("Reminder and repeat settings", { exact: true }).click();
+  await page.getByLabel("Enable reminder").uncheck();
   await page.getByLabel("Repeat", { exact: true }).selectOption("Monthly");
   await page.getByLabel("Maximum occurrences").fill("2");
   page.on("dialog", (d) => d.accept());
   calls.length = 0;
   const start = Date.now();
-  await page.getByRole("button", { name: "Save event" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
   const elapsed = Date.now() - start;
   const summary = Object.fromEntries(
@@ -44,8 +45,21 @@ test("recurring appointment persists and synchronization reads stay scoped to th
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByLabel("Apply edit to").selectOption("Series");
   await page.getByLabel("Event title").fill(title + " revised");
-  await page.getByRole("button", { name: "Save event" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
   await expect(
     page.getByText(title + " revised", { exact: true }).first(),
   ).toBeVisible();
+  await page
+    .getByText(title + " revised", { exact: true })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByLabel("Delete from").selectOption("Series");
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByLabel("Calendar view")).toBeVisible();
+  await expect(page.getByText(title + " revised", { exact: true })).toHaveCount(
+    0,
+  );
 });

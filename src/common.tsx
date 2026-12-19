@@ -14,15 +14,23 @@ function subscribeToTheme(update: () => void) {
   return () => window.removeEventListener("uems-theme", update);
 }
 export function ThemeSwitch() {
-  const dark = useSyncExternalStore(subscribeToTheme, () => document.documentElement.dataset.theme === "dark");
+  const dark = useSyncExternalStore(
+    subscribeToTheme,
+    () => document.documentElement.dataset.theme === "dark",
+  );
   const label = dark ? "Switch to light mode" : "Switch to dark mode";
   const Icon = dark ? Sun : Moon;
   return (
-    <button type="button" aria-label={label} title={label} onClick={() => {
-      const theme = dark ? "light" : "dark";
-      localStorage.setItem("theme", theme);
-      window.dispatchEvent(new Event("uems-theme"));
-    }}>
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={() => {
+        const theme = dark ? "light" : "dark";
+        localStorage.setItem("theme", theme);
+        window.dispatchEvent(new Event("uems-theme"));
+      }}
+    >
       <Icon size={20} aria-hidden="true" />
     </button>
   );
@@ -37,10 +45,12 @@ export function Mark() {
 export function Modal({
   title,
   close,
+  compact = false,
   children,
 }: {
   title: string;
   close: () => void;
+  compact?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -51,7 +61,15 @@ export function Modal({
     return () => d?.close();
   }, []);
   return (
-    <dialog ref={ref} onCancel={close} aria-labelledby={heading}>
+    <dialog
+      className={compact ? "compact" : undefined}
+      ref={ref}
+      onClick={(e) => {
+        if (compact && e.target === e.currentTarget) close();
+      }}
+      onCancel={close}
+      aria-labelledby={heading}
+    >
       <header>
         <h2 id={heading}>{title}</h2>
         <button className="icon" onClick={close} aria-label="Close">

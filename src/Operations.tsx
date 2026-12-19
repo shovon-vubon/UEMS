@@ -1,13 +1,11 @@
-import History from "./admin/History";
 import Dashboard from "./Dashboard";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, useRef, type FormEvent } from "react";
 import { DateTime } from "luxon";
 import Sessions from "./Sessions";
 import CalendarWidget from "./CalendarWidget";
 import InstallApp from "./InstallApp";
 import Organizations from "./Organizations";
 import Report from "./Report";
-import Mfa from "./Mfa";
 import { Field, Modal, Empty } from "./common";
 import {
   db,
@@ -18,7 +16,7 @@ import {
   admin,
   capability,
   api,
-  priorities,
+  staffBranch,
   taskStatus,
   type Workspace,
   type EventRow,
@@ -31,26 +29,38 @@ type Props = {
 };
 const multi = (f: FormData, k: string) => f.getAll(k).map(String);
 export default function Operations({ w, page, refresh, open }: Props) {
-  const params = new URLSearchParams(location.search);
+  const [params] = useState(() => new URLSearchParams(location.search));
   const [slot, setSlot] = useState(() => params.get("slot"));
   const [modal, setModal] = useState(
-      page === "Tasks" && new URLSearchParams(location.search).has("create")
+      page === "Tasks" &&
+        w.me.role !== "viewer" &&
+        new URLSearchParams(location.search).has("create")
         ? "Task"
         : "",
     ),
     [error, err] = useState(""),
-    [filter, choose] = useState("All"),
+    [mineOnly, setMineOnly] = useState(true),
     [id, select] = useState(""),
     [accountRole, setAccountRole] = useState("member"),
     [baseVersion, setBaseVersion] = useState<number>(),
-    [personalTask,setPersonalTask]=useState(params.get("create") === "personal" && w.v2),
     [taskVersion, setTaskVersion] = useState<number>(),
     [busy, wait] = useState(false);
+  useEffect(() => {
+    if (page === "Tasks" && params.has("create")) {
+      const url = new URL(location.href);
+      url.searchParams.delete("create");
+      url.searchParams.delete("slot");
+      window.history.replaceState(history.state, "", url);
+    }
+  }, [page, params]);
   const task = w.tasks.find((t) => t.id === id);
   const person = w.people.find((x) => x.id === id),
     branch = w.branches.find((x) => x.id === id),
     zone = w.org.timezone;
+  const submitting = useRef(false);
   async function act(fn: () => Promise<unknown>) {
+    if (submitting.current) return;
+    submitting.current = true;
     wait(true);
     err("");
     try {
@@ -60,6 +70,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
     } catch (x) {
       err((x as Error).message);
     } finally {
+      submitting.current = false;
       wait(false);
     }
   }
@@ -68,27 +79,37 @@ export default function Operations({ w, page, refresh, open }: Props) {
     const f = new FormData(ev.currentTarget),
       v = (k: string) => String(f.get(k) || "");
     void act(async () => {
-      if (modal === "Announcement")
-        return rows(db.rpc("announce", { message: v("message") }));
       if (modal === "Task") {
         const patch = {
-          title: v("title"),
+          title: v("title").trim(),
           description: v("description"),
-          starts: v("starts") ? utc(v("starts"), zone) : null,
           due: utc(v("due"), zone),
-          assignee: personalTask ? w.me.id : v("person") || null,
-          event_id: v("event") || null,
-          priority: v("priority"),
-          status: v("task_status"),
-          reminder_minutes: Number(v("minutes")),
+          assignee: task?.personal ? w.me.id : v("person"),
         };
-        return rows(
-          id
-            ? db.rpc("edit_task", { item: id, expected_version: taskVersion, patch })
-            : db
-                .from("tasks")
-                .insert({ ...patch, personal:personalTask, org: w.me.org, branch: v("branch") }),
+        if (!patch.title || !patch.assignee)
+          throw Error("Enter a title and choose an active recipient.");
+        if (id)
+          return rows(
+            db.rpc("edit_task", {
+              item: id,
+              expected_version: taskVersion,
+              patch,
+            }),
+          );
+        const branch = staffBranch(w, "task.create");
+        if (!branch)
+          throw Error("Ask an administrator to add you to an active branch.");
+        await rows(
+          db.from("tasks").insert({
+            ...patch,
+            starts: null,
+            org: w.me.org,
+            branch,
+            personal: patch.assignee === w.me.id,
+          }),
         );
+        setMineOnly(patch.assignee === w.me.id);
+        return;
       }
       if (modal === "Branch") {
         const body = {
@@ -101,7 +122,11 @@ export default function Operations({ w, page, refresh, open }: Props) {
         };
         return rows(
           id
-            ? db.rpc("edit_branch",{item:id,expected_version:baseVersion,patch:body})
+            ? db.rpc("edit_branch", {
+                item: id,
+                expected_version: baseVersion,
+                patch: body,
+              })
             : db.from("branches").insert({ ...body, org: w.me.org }),
         );
       }
@@ -117,7 +142,8 @@ export default function Operations({ w, page, refresh, open }: Props) {
         if (!id) return api("accounts", data);
         return rows(
           db.rpc("edit_membership", {
-            expected_version:baseVersion, position_name:v("designation"),
+            expected_version: baseVersion,
+            position_name: v("designation"),
             person_id: id,
             full_name: data.display_name,
             account_role: data.role,
@@ -138,7 +164,10 @@ export default function Operations({ w, page, refresh, open }: Props) {
         if (!DateTime.now().setZone(v("zone")).isValid)
           throw Error("Enter a valid IANA timezone.");
         return rows(
-          db.rpc("edit_organization",{item:w.org.id,expected_version:baseVersion,patch:{
+          db.rpc("edit_organization", {
+            item: w.org.id,
+            expected_version: baseVersion,
+            patch: {
               name: v("name"),
               timezone: v("zone"),
               color: v("color"),
@@ -147,47 +176,68 @@ export default function Operations({ w, page, refresh, open }: Props) {
               offline_minutes: Number(v("offline_minutes")),
               retention_days: Number(v("retention")),
               default_reminders: multi(f, "reminders").map(Number),
-            }}),
+            },
+          }),
         );
       }
     });
   }
-  function launch(m: string, key = "", personal=false) {
+  function launch(m: string, key = "") {
     setSlot(null);
     select(key);
-    setPersonalTask(personal || !!w.tasks.find(t=>t.id===key)?.personal);
-    setBaseVersion(m==="Account"?w.people.find(p=>p.id===key)?.version:m==="Branch"?w.branches.find(b=>b.id===key)?.version:w.org.version);
-    if (m === "Account") setAccountRole(w.people.find((p) => p.id === key)?.role || "member");
-    setTaskVersion(m === "Task" ? w.tasks.find((t) => t.id === key)?.version : undefined);
+    setBaseVersion(
+      m === "Account"
+        ? w.people.find((p) => p.id === key)?.version
+        : m === "Branch"
+          ? w.branches.find((b) => b.id === key)?.version
+          : w.org.version,
+    );
+    if (m === "Account")
+      setAccountRole(w.people.find((p) => p.id === key)?.role || "member");
+    setTaskVersion(
+      m === "Task" ? w.tasks.find((t) => t.id === key)?.version : undefined,
+    );
     setModal(m);
     err("");
   }
   const users = w.people.filter((p) => p.active),
-    mine = w.notices.slice(0, 50).filter(
-      (n) => n.person === w.me.id && Date.parse(n.due) <= Date.now(),
-    ),
-    today = DateTime.now().setZone(zone).toISODate();
-  const [search, find] = useState(""),
-    [assignee, assignFilter] = useState("");
-  const list = w.tasks
-    .filter(
-      (t) =>
-        filter === "All" ||
-        (filter === "My tasks" && t.assignee === w.me.id) ||
-        (filter === "Assigned by me" && t.creator === w.me.id) ||
-        (filter === "Branch tasks" && !t.assignee) ||
-        (filter === "Today" &&
-          DateTime.fromISO(t.due, { zone }).toISODate() === today) ||
-        (filter === "Upcoming" && Date.parse(t.due) > Date.now()) ||
-        taskStatus(t) === filter,
-    )
-    .filter(
-      (t) =>
-        (!assignee || t.assignee === assignee) &&
-        (t.title + " " + t.description)
-          .toLowerCase()
-          .includes(search.toLowerCase()),
-    );
+    mine = w.notices.slice(0, 50);
+  const unread = mine
+    .filter((n) => !n.read_at)
+    .map((n) => n.id)
+    .join(",");
+  useEffect(() => {
+    if (!unread || page !== "Notifications") return;
+    let active = true;
+    void rows(db.rpc("read_event_page", { items: unread.split(",") }))
+      .then(() => {
+        if (active) refresh();
+      })
+      .catch(() => {
+        if (active) err("Could not mark notifications as read.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [unread, page, refresh]);
+  const name = (key: string) =>
+    w.people.find((p) => p.id === key)?.display_name || "Unavailable";
+  const list = w.tasks.filter((t) =>
+    mineOnly
+      ? t.assignee === w.me.id ||
+        (!t.assignee &&
+          w.members.some((m) => m.person === w.me.id && m.branch === t.branch))
+      : t.creator === w.me.id,
+  );
+  const dayLabel = (iso: string) => {
+    const day = DateTime.fromISO(iso, { zone }),
+      today = DateTime.now().setZone(zone);
+    return day.hasSame(today, "day")
+      ? "Today"
+      : day.hasSame(today.minus({ days: 1 }), "day")
+        ? "Yesterday"
+        : day.toFormat("dd LLL yyyy");
+  };
   async function enablePush() {
     if (!("serviceWorker" in navigator) || !("PushManager" in window))
       throw Error("This browser does not support Web Push.");
@@ -221,75 +271,40 @@ export default function Operations({ w, page, refresh, open }: Props) {
       {page === "Tasks" && (
         <>
           <div className="toolbar">
-            <input
-              aria-label="Search tasks"
-              placeholder="Search tasks"
-              value={search}
-              onChange={(e) => find(e.target.value)}
-            />
-            <select
-              aria-label="Filter assignee"
-              value={assignee}
-              onChange={(e) => assignFilter(e.target.value)}
-            >
-              <option value="">All assignees</option>
-              {users.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.display_name}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Task list"
-              value={filter}
-              onChange={(e) => choose(e.target.value)}
-            >
-              {[
-                "All",
-                "My tasks",
-                "Assigned by me",
-                "Branch tasks",
-                "Today",
-                "Upcoming",
-                "Overdue",
-                "Completed",
-              ].map((k) => (
-                <option key={k}>{k}</option>
-              ))}
-            </select>
-            {(admin(w.me) ||
-              w.me.role === "editor" ||
-              capability(w,"task.create")) && (
-              <button onClick={() => launch("Task")}>Assign task</button>
-            )}
+            <button aria-pressed={mineOnly} onClick={() => setMineOnly(true)}>
+              Assigned to me
+            </button>
+            <button aria-pressed={!mineOnly} onClick={() => setMineOnly(false)}>
+              Assigned by me
+            </button>
           </div>
-          {w.v2 && w.me.role!=="viewer" && <button onClick={()=>launch("Task","",true)}>New personal task</button>}
           {!list.length && <Empty>No tasks in this list.</Empty>}
           {list.map((t) => (
             <article key={t.id}>
               <div>
                 <strong>{t.title}</strong>
                 <small>
-                  {stamp(t.due, zone)} · {t.priority} · {taskStatus(t)}
+                  Assigned by {name(t.creator)} · Assigned to{" "}
+                  {t.assignee ? name(t.assignee) : "Branch"}
                 </small>
+                <p className="preserve">{t.description}</p>
                 <small>
-                  Created by {w.people.find((p) => p.id === t.creator)?.display_name || "Unknown user"}
-                  {" ? "}Assigned to {t.assignee
-                    ? w.people.find((p) => p.id === t.assignee)?.display_name || "Unknown user"
-                    : w.branches.find((b) => b.id === t.branch)?.name || "Branch"}
+                  Deadline {stamp(t.due, zone)} · <b>{taskStatus(t)}</b>
                 </small>
-                {t.personal && <small>Personal task</small>}
-                {t.description}
-                {w.v2 && t.creator===w.me.id && <History domain="tasks" id={t.id} version={t.version}/>}
               </div>
-              {((t.personal && t.creator===w.me.id) || admin(w.me) ||
-                ((w.me.role === "editor" ||
-                  capability(w,"task.update",t.branch)) &&
-                  w.members.some(
-                    (m) => m.person === w.me.id && m.branch === t.branch,
-                  ))) && (
-                <button onClick={() => launch("Task", t.id)}>Edit task</button>
-              )}
+              {w.me.role !== "viewer" &&
+                t.assignee &&
+                (t.creator === w.me.id ||
+                  admin(w.me) ||
+                  capability(w, "task.update", t.branch) ||
+                  (w.me.role === "editor" &&
+                    w.members.some(
+                      (m) => m.branch === t.branch && m.person === w.me.id,
+                    ))) && (
+                  <button onClick={() => launch("Task", t.id)}>
+                    Edit task
+                  </button>
+                )}
               {w.me.role !== "viewer" &&
                 (admin(w.me) || t.assignee === w.me.id || !t.assignee) &&
                 !["Completed", "Cancelled"].includes(t.status) && (
@@ -298,7 +313,8 @@ export default function Operations({ w, page, refresh, open }: Props) {
                       void act(() =>
                         rows(
                           db.rpc("edit_task", {
-                            item: t.id, expected_version: t.version,
+                            item: t.id,
+                            expected_version: t.version,
                             patch: { status: "Completed" },
                           }),
                         ),
@@ -360,118 +376,45 @@ export default function Operations({ w, page, refresh, open }: Props) {
       )}
       {page === "Notifications" && (
         <>
-          {admin(w.me) && (
-            <button onClick={() => launch("Announcement")}>
-              New announcement
-            </button>
-          )}
-          <div className="toolbar">
-            <select
-              aria-label="Notification filter"
-              onChange={(e) => choose(e.target.value)}
-            >
-              {["All", "Unread", "Important"].map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-            <button
-              onClick={() =>
-                void act(()=>rows(db.rpc("read_inbox")))
-              }
-            >
-              Mark all read
-            </button>
-          </div>
-          {!mine.length && <Empty>Your notification inbox is empty.</Empty>}
-          {mine
-            .filter(
-              (n) =>
-                filter === "All" ||
-                (filter === "Unread" && !n.read_at) ||
-                (filter === "Important" && /Important|Urgent/.test(n.kind)),
-            )
-            .map((n, i, group) => (
+          {!mine.length && <Empty>No event notifications yet.</Empty>}
+          {mine.map((n, i) => {
+            const e = n.events,
+              inactive =
+                e.archived ||
+                e.status === "Cancelled" ||
+                n.kind === "Event cancelled";
+            return (
               <section key={n.id}>
-                {(!i ||
-                  local(n.due, zone).slice(0, 10) !==
-                    local(group[i - 1].due, zone).slice(0, 10)) && (
-                  <h3>
-                    {DateTime.fromISO(n.due, { zone }).toFormat("cccc, d LLLL")}
-                  </h3>
+                {(!i || dayLabel(mine[i - 1].due) !== dayLabel(n.due)) && (
+                  <h2>{dayLabel(n.due)}</h2>
                 )}
-                <article>
-                  <div>
-                    <strong>{n.kind}</strong>
-                    <small>
-                      {stamp(n.due, zone)} ·{" "}
-                      {n.acknowledged_at
-                        ? "Acknowledged"
-                        : n.read_at
-                          ? "Read"
-                          : "Unread"}
-                    </small>
-                  </div>
-                  <div>
-                    <button
-                      onClick={() =>
-                        void act(() =>
-                          rows(
-                            db.rpc("notification_action", {
-                              item: n.id,
-                              operation: n.read_at ? "Unread" : "Read",
-                            }),
-                          ),
-                        )
-                      }
-                    >
-                      {n.read_at ? "Mark unread" : "Mark read"}
-                    </button>{" "}
-                    <button
-                      onClick={() =>
-                        void act(() =>
-                          rows(
-                            db.rpc("notification_action", {
-                              item: n.id,
-                              operation: "Snooze",
-                            }),
-                          ),
-                        )
-                      }
-                    >
-                      Snooze 10 min
-                    </button>{" "}
-                    {w.events.find((e) => n.event_id === e.id) && (
-                      <button
-                        onClick={() =>
-                          open(w.events.find((e) => n.event_id === e.id)!)
-                        }
-                      >
-                        Event details
-                      </button>
-                    )}{" "}
-                    {!n.acknowledged_at && (
-                      <button
-                        onClick={() =>
-                          void act(() =>
-                            rows(
-                              db.rpc("mark_notification", {
-                                item: n.id,
-                                ack: true,
-                              }),
-                            ),
-                          )
-                        }
-                      >
-                        Acknowledge
-                      </button>
-                    )}
-                  </div>
-                </article>
+                <button
+                  className="notice-row"
+                  disabled={inactive}
+                  onClick={() => open(e)}
+                >
+                  <strong>{e.title}</strong>
+                  <span>
+                    Event · {stamp(e.starts, zone)} – {stamp(e.ends, zone)}
+                  </span>
+                  <small>
+                    {inactive
+                      ? "Cancelled"
+                      : n.kind.includes("reminder")
+                        ? "Reminder"
+                        : n.kind}{" "}
+                    · {stamp(n.due, zone)}
+                  </small>
+                </button>
               </section>
-            ))}
+            );
+          })}
         </>
       )}
-      {page === "Organization" && <>{w.me.role === "super" && <Organizations w={w}/>}          {admin(w.me) && (
+      {page === "Organization" && (
+        <>
+          {w.me.role === "super" && <Organizations w={w} />}{" "}
+          {admin(w.me) && (
             <article>
               <strong>{w.org.name}</strong>
               <button onClick={() => launch("Organization")}>
@@ -479,11 +422,10 @@ export default function Operations({ w, page, refresh, open }: Props) {
               </button>
             </article>
           )}
-</>}
+        </>
+      )}
       {page === "Settings" && (
         <>
-
-          <Mfa done={refresh} />
           <Sessions zone={zone} />
           <InstallApp />
           <CalendarWidget />
@@ -577,18 +519,36 @@ export default function Operations({ w, page, refresh, open }: Props) {
       {page === "Dashboard" && <Dashboard revision={w} />}
       {page === "Reports" && <Report w={w} />}
       {modal && (
-        <Modal title={modal} close={() => setModal("")}>
+        <Modal
+          title={modal === "Task" ? (id ? "Edit task" : "Assign Task") : modal}
+          close={() => setModal("")}
+        >
           <form onSubmit={form}>
             {error && <p role="alert">{error}</p>}
-            {modal === "Announcement" && (
-              <Field name="Announcement">
-                <input name="message" required maxLength={150} />
-              </Field>
-            )}
             {modal === "Task" && (
               <>
-                <Field name="Task title">
-                  <input name="title" defaultValue={task?.title} required />
+                <Field name="Assign to">
+                  <select
+                    name="person"
+                    required
+                    disabled={task?.personal}
+                    defaultValue={task?.assignee || ""}
+                  >
+                    <option value="">Select a user</option>
+                    {users.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.display_name} ({p.username})
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field name="Title">
+                  <input
+                    name="title"
+                    required
+                    maxLength={180}
+                    defaultValue={task?.title}
+                  />
                 </Field>
                 <Field name="Description">
                   <textarea
@@ -596,88 +556,21 @@ export default function Operations({ w, page, refresh, open }: Props) {
                     defaultValue={task?.description}
                   />
                 </Field>
-                <Field name="Branch">
-                  <select
-                    required
-                    name="branch"
-                    defaultValue={task?.branch}
-                    disabled={!!task}
-                  >
-                    {w.branches
-                      .filter(
-                        (b) =>
-                          b.active &&
-                          (personalTask || admin(w.me) ||
-                            w.members.some(
-                              (m) => m.person === w.me.id && m.branch === b.id,
-                            )),
-                      )
-                      .map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.name}
-                        </option>
-                      ))}
-                  </select>
-                </Field>
-                <Field name="Assignee">
-                  <select name="person" disabled={personalTask} defaultValue={personalTask ? w.me.id : task?.assignee || ""}>
-                    <option value="">Branch members</option>
-                    {users.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.display_name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field name="Start">
+                <Field name="Deadline">
                   <input
-                    type="datetime-local"
-                    name="starts"
-                    defaultValue={task?.starts ? local(task.starts, zone) : ""}
-                  />
-                </Field>
-                <Field name="Due">
-                  <input
-                    type="datetime-local"
                     name="due"
-                    defaultValue={task ? local(task.due, zone) : slot ? (slot.length === 10 ? slot + "T09:00" : local(slot, zone)) : ""}
+                    type="datetime-local"
                     required
+                    defaultValue={
+                      task
+                        ? local(task.due, zone)
+                        : slot
+                          ? slot.length === 10
+                            ? slot + "T09:00"
+                            : local(slot, zone)
+                          : ""
+                    }
                   />
-                </Field>
-                <Field name="Deadline reminder (minutes before)">
-                  <input
-                    name="minutes"
-                    type="number"
-                    min="0"
-                    max="525600"
-                    defaultValue={task?.reminder_minutes ?? 15}
-                  />
-                </Field>
-                <Field name="Task status">
-                  <select name="task_status" defaultValue={task?.status}>
-                    {["Pending", "In Progress", "Completed", "Cancelled"].map(
-                      (s) => (
-                        <option key={s}>{s}</option>
-                      ),
-                    )}
-                  </select>
-                </Field>
-                <Field name="Priority">
-                  <select name="priority" defaultValue={task?.priority}>
-                    {priorities.map((s) => (
-                      <option key={s}>{s}</option>
-                    ))}
-                  </select>
-                </Field>
-                <Field name="Linked event">
-                  <select name="event" defaultValue={task?.event_id || ""}>
-                    <option value="">None</option>
-                    {w.events.map((e) => (
-                      <option key={e.id} value={e.id}>
-                        {e.title}
-                      </option>
-                    ))}
-                  </select>
                 </Field>
               </>
             )}
@@ -745,7 +638,15 @@ export default function Operations({ w, page, refresh, open }: Props) {
                     </Field>
                   </>
                 )}
-                {id && <Field name="Designation"><input name="designation" maxLength={120} defaultValue={person?.designation||""}/></Field>}
+                {id && (
+                  <Field name="Designation">
+                    <input
+                      name="designation"
+                      maxLength={120}
+                      defaultValue={person?.designation || ""}
+                    />
+                  </Field>
+                )}
                 <Field name="Display name">
                   <input
                     name="name"
@@ -754,7 +655,11 @@ export default function Operations({ w, page, refresh, open }: Props) {
                   />
                 </Field>
                 <Field name="Role">
-                  <select name="role" value={accountRole} onChange={(e) => setAccountRole(e.target.value)}>
+                  <select
+                    name="role"
+                    value={accountRole}
+                    onChange={(e) => setAccountRole(e.target.value)}
+                  >
                     {(admin(w.me)
                       ? ["viewer", "member", "editor", "admin"]
                       : ["viewer", "member"]
@@ -800,9 +705,19 @@ export default function Operations({ w, page, refresh, open }: Props) {
                         "report.view",
                         "report.export",
                         "audit.view",
-                      ].filter((r) => accountRole !== "viewer" || ["audit.view", "report.view", "report.export"].includes(r)).map((s) => (
-                        <option key={s}>{s}</option>
-                      ))}
+                      ]
+                        .filter(
+                          (r) =>
+                            accountRole !== "viewer" ||
+                            [
+                              "audit.view",
+                              "report.view",
+                              "report.export",
+                            ].includes(r),
+                        )
+                        .map((s) => (
+                          <option key={s}>{s}</option>
+                        ))}
                     </select>
                   </Field>
                 )}
@@ -895,7 +810,11 @@ export default function Operations({ w, page, refresh, open }: Props) {
                 Close
               </button>
               <button className="primary" disabled={busy}>
-                Save
+                {busy
+                  ? "Saving…"
+                  : modal === "Task" && !id
+                    ? "Assign Task"
+                    : "Save"}
               </button>
             </footer>
           </form>

@@ -56,7 +56,18 @@ const Calendar = lazy(() => import("./Calendar")),
   Operations = lazy(() => import("./Operations")),
   EventForm = lazy(() => import("./EventForm"));
 const AdminPortal = lazy(() => import("./admin/AdminPortal"));
-const adminPages = ["Dashboard","Branches","User Management","Reports","Audit Logs","Roles","Records","Annual Planner","Report Centre","Organization"];
+const adminPages = [
+  "Dashboard",
+  "Branches",
+  "User Management",
+  "Reports",
+  "Audit Logs",
+  "Roles",
+  "Records",
+  "Annual Planner",
+  "Report Centre",
+  "Organization",
+];
 const menus = [
   ["Dashboard", LayoutDashboard],
   ["Calendar", CalendarDays],
@@ -77,17 +88,36 @@ const menus = [
   ["Organization", Settings],
 ] as const;
 const path = (s: string) =>
-  s === "Agenda" ? "/agenda" : (adminPages.includes(s) ? "/admin/" : "/") + s.toLowerCase().replaceAll(" ", "-");
+  s === "Agenda"
+    ? "/agenda"
+    : (adminPages.includes(s) ? "/admin/" : "/") +
+      s.toLowerCase().replaceAll(" ", "-");
 const getPage = (pathname: string) =>
-  pathname === "/" ? "Calendar" : menus.find(([s]) => path(s) === pathname || path(s).replace("/admin/","/") === pathname)?.[0] || (pathname === "/admin" ? "Dashboard" : "Agenda");
+  pathname === "/"
+    ? "Calendar"
+    : menus.find(
+        ([s]) =>
+          path(s) === pathname || path(s).replace("/admin/", "/") === pathname,
+      )?.[0] || (pathname === "/admin" ? "Dashboard" : "Agenda");
 const queries = new QueryClient({
   defaultOptions: { queries: { retry: 1, gcTime: 60000 } },
 });
-class WorkspaceBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+class WorkspaceBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean }
+> {
   state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
   render() {
-    if (this.state.failed) return <main role="alert">The workspace could not be displayed. <button onClick={() => location.reload()}>Reload workspace</button></main>;
+    if (this.state.failed)
+      return (
+        <main role="alert">
+          The workspace could not be displayed.{" "}
+          <button onClick={() => location.reload()}>Reload workspace</button>
+        </main>
+      );
     return this.props.children;
   }
 }
@@ -130,7 +160,9 @@ function Login() {
   }
   return (
     <main className="login">
-      <div className="login-theme"><ThemeSwitch /></div>
+      <div className="login-theme">
+        <ThemeSwitch />
+      </div>
       <section className="signin">
         <form onSubmit={handleSubmit(login)}>
           <Mark />
@@ -187,9 +219,13 @@ function Shell({ id }: { id: string }) {
     navigate = useNavigate(),
     page = getPage(route.pathname);
   const pageNumber = Number(new URLSearchParams(route.search).get("page"));
-  const offset = Number.isSafeInteger(pageNumber) && pageNumber > 0 && pageNumber <= 1000000
-    ? (pageNumber - 1) * 50 : 0;
-  const historyView = ["Audit Logs", "Notifications"].includes(page) ? page : "";
+  const offset =
+    Number.isSafeInteger(pageNumber) && pageNumber > 0 && pageNumber <= 1000000
+      ? (pageNumber - 1) * 50
+      : 0;
+  const historyView = ["Audit Logs", "Notifications"].includes(page)
+    ? page
+    : "";
   const [w, setW] = useState<Workspace | null>(null),
     [day, setDay] = useState(() => {
       const d = new URLSearchParams(location.search).get("day");
@@ -218,21 +254,39 @@ function Shell({ id }: { id: string }) {
               id,
               date.startOf("month").minus({ days: 8 }).toUTC().toISO()!,
               date.endOf("month").plus({ days: 40 }).toUTC().toISO()!,
-              historyView, offset,
+              historyView,
+              offset,
             ),
           networkMode: "always",
         });
       const pending =
-        queries.getQueryState(["workspace", id, day, historyView, offset])?.fetchStatus ===
-        "fetching";
+        queries.getQueryState(["workspace", id, day, historyView, offset])
+          ?.fetchStatus === "fetching";
       let data = await fetchWorkspace();
       if (pending && n === seq.current) data = await fetchWorkspace();
       if (n === seq.current) {
         setW(data);
+        setOpen((previous) =>
+          previous &&
+          previous !== "new" &&
+          !data.events.some(
+            (e) =>
+              e.id === previous.id && !e.archived && e.status !== "Cancelled",
+          )
+            ? null
+            : previous,
+        );
         if (deepLink.current) {
-          setOpen(deepLink.current === "new" && data.me.role !== "viewer"
-            ? "new"
-            : data.events.find((e) => e.id === deepLink.current) || null);
+          setOpen(
+            deepLink.current === "new" && data.me.role !== "viewer"
+              ? "new"
+              : data.events.find(
+                  (e) =>
+                    e.id === deepLink.current &&
+                    !e.archived &&
+                    e.status !== "Cancelled",
+                ) || null,
+          );
           deepLink.current = null;
         }
         void cacheAgenda(data).catch(storageWarning);
@@ -250,12 +304,19 @@ function Shell({ id }: { id: string }) {
   }, [id, day, historyView, offset]);
   useEffect(() => {
     void refresh();
+    let scheduled: ReturnType<typeof setTimeout> | undefined;
     const channel = db
       .channel("workspace-" + id)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "revisions" },
-        () => void refresh(),
+        () => {
+          if (!scheduled)
+            scheduled = setTimeout(() => {
+              scheduled = undefined;
+              void refresh();
+            }, 100);
+        },
       )
       .subscribe((s) => {
         if (s === "SUBSCRIBED") void refresh();
@@ -270,11 +331,18 @@ function Shell({ id }: { id: string }) {
         setOpen(null);
       }
     };
+    const foreground = () => {
+      if (document.visibilityState === "visible" && navigator.onLine)
+        void refresh();
+    };
+    document.addEventListener("visibilitychange", foreground);
     window.addEventListener("online", net);
     window.addEventListener("offline", net);
     return () => {
+      document.removeEventListener("visibilitychange", foreground);
       ++seq.current;
       clearInterval(timer);
+      clearTimeout(scheduled);
       void db.removeChannel(channel);
       window.removeEventListener("online", net);
       window.removeEventListener("offline", net);
@@ -284,6 +352,15 @@ function Shell({ id }: { id: string }) {
     () => () => queries.removeQueries({ queryKey: ["workspace", id] }),
     [id],
   );
+  useEffect(() => {
+    function closeOnNavigation() {
+      setOpen(null);
+      setEventSlot(null);
+      setCreateSlot(null);
+    }
+    window.addEventListener("popstate", closeOnNavigation);
+    return () => window.removeEventListener("popstate", closeOnNavigation);
+  }, []);
   function go(s: string) {
     navigate(path(s));
     sidebar(false);
@@ -296,18 +373,30 @@ function Shell({ id }: { id: string }) {
       );
   }
   const allowed = (s: string) =>
-    !adminPages.includes(s) || (!!w && (
-      (s === "Roles" && w.v2 && admin(w.me)) ||
-      (s === "Annual Planner" && w.v2 && capability(w,"planner.manage")) ||
-      (s === "Report Centre" && w.v2 && (capability(w,"reports.author") || capability(w,"templates.manage"))) ||
-      (s === "Records" && w.v2 && (capability(w,"records.write") || capability(w,"records.review"))) ||
-      (["Dashboard","Organization"].includes(s) && admin(w.me)) ||
-      (s === "Reports" && capability(w,"report.view")) ||
-      (s === "User Management" && capability(w,"user.manage")) ||
-      (s === "Audit Logs" && capability(w,"audit.view")) ||
-      (s === "Branches" && capability(w,"branch.manage"))));
+    !adminPages.includes(s) ||
+    (!!w &&
+      ((s === "Roles" && w.v2 && admin(w.me)) ||
+        (s === "Annual Planner" && w.v2 && capability(w, "planner.manage")) ||
+        (s === "Report Centre" &&
+          w.v2 &&
+          (capability(w, "reports.author") ||
+            capability(w, "templates.manage"))) ||
+        (s === "Records" &&
+          w.v2 &&
+          (capability(w, "records.write") ||
+            capability(w, "records.review"))) ||
+        (["Dashboard", "Organization"].includes(s) && admin(w.me)) ||
+        (s === "Reports" && capability(w, "report.view")) ||
+        (s === "User Management" && capability(w, "user.manage")) ||
+        (s === "Audit Logs" && capability(w, "audit.view")) ||
+        (s === "Branches" && capability(w, "branch.manage"))));
   const firstAdmin = adminPages.find(allowed);
-  const view = route.pathname === "/admin" && firstAdmin ? firstAdmin : allowed(page) ? page : "Agenda",
+  const view =
+      route.pathname === "/admin" && firstAdmin
+        ? firstAdmin
+        : allowed(page)
+          ? page
+          : "Agenda",
     cal = [
       "Calendar",
       "Agenda",
@@ -316,8 +405,7 @@ function Shell({ id }: { id: string }) {
       "Forecast Events",
     ].includes(view);
   const portal = adminPages.includes(view);
-  const canAssignTask = !!w && (admin(w.me) || w.me.role === "editor" || capability(w, "task.create"));
-  const unread=w?.unread??0;
+  const unread = w?.unread ?? 0;
   const swipeStart = useRef<{ id: number; x: number; y: number } | null>(null);
   const menuToggle = useRef<HTMLButtonElement>(null);
   function dismissDrawer() {
@@ -327,7 +415,8 @@ function Shell({ id }: { id: string }) {
   useEffect(() => {
     if (!side) return;
     function escape(event: KeyboardEvent) {
-      if (event.key === "Escape" && matchMedia("(max-width: 800px)").matches) dismissDrawer();
+      if (event.key === "Escape" && matchMedia("(max-width: 800px)").matches)
+        dismissDrawer();
     }
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
@@ -357,20 +446,35 @@ function Shell({ id }: { id: string }) {
       className={"shell " + (side ? "side-open" : "")}
       style={{ "--green": w?.org.color || "#174e3b" } as React.CSSProperties}
     >
-      {side && <button type="button" className="drawer-backdrop" aria-label="Close navigation" onClick={dismissDrawer} />}
-      <aside id="workspace-navigation"
+      {side && (
+        <button
+          type="button"
+          className="drawer-backdrop"
+          aria-label="Close navigation"
+          onClick={dismissDrawer}
+        />
+      )}
+      <aside
+        id="workspace-navigation"
         onPointerDown={(event) => {
           if (side && event.isPrimary && event.pointerType !== "mouse") {
-            swipeStart.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+            swipeStart.current = {
+              id: event.pointerId,
+              x: event.clientX,
+              y: event.clientY,
+            };
           }
         }}
-        onPointerCancel={() => { swipeStart.current = null; }}
+        onPointerCancel={() => {
+          swipeStart.current = null;
+        }}
         onPointerUp={(event) => {
           const start = swipeStart.current;
           swipeStart.current = null;
           if (!start || start.id !== event.pointerId) return;
           const left = start.x - event.clientX;
-          if (left >= 48 && left > 1.5 * Math.abs(start.y - event.clientY)) dismissDrawer();
+          if (left >= 48 && left > 1.5 * Math.abs(start.y - event.clientY))
+            dismissDrawer();
         }}
       >
         <div className="brand">
@@ -382,9 +486,19 @@ function Shell({ id }: { id: string }) {
         </div>
         <div className="org">{w?.org.name || "Organizational workspace"}</div>
         <nav aria-label={portal ? "Administration" : "Staff navigation"}>
-          {portal && <button onClick={() => go("Calendar")}>Return to calendar</button>}
+          {portal && (
+            <button onClick={() => go("Calendar")}>Return to calendar</button>
+          )}
           {menus
-            .filter(([s]) => allowed(s) && (portal ? adminPages.includes(s) : ["Calendar","Tasks","Notifications","Settings"].includes(s)))
+            .filter(
+              ([s]) =>
+                allowed(s) &&
+                (portal
+                  ? adminPages.includes(s)
+                  : ["Calendar", "Tasks", "Notifications", "Settings"].includes(
+                      s,
+                    )),
+            )
             .map(([s, Icon]) => (
               <button
                 key={s}
@@ -400,7 +514,9 @@ function Shell({ id }: { id: string }) {
                 {s === "Notifications" && unread > 0 && <small>{unread}</small>}
               </button>
             ))}
-          {!portal && firstAdmin && <button onClick={()=>go(firstAdmin)}>Administration</button>}
+          {!portal && firstAdmin && (
+            <button onClick={() => go(firstAdmin)}>Administration</button>
+          )}
         </nav>
         <button className="logout" onClick={() => void logout()}>
           <LogOut size={17} /> Sign out
@@ -417,7 +533,9 @@ function Shell({ id }: { id: string }) {
           >
             {side ? <PanelLeftClose /> : <Menu />}
           </button>
-          <span>{portal ? "Administration" : (w?.org.name || "11 Inf Div HQ")}</span>
+          <span>
+            {portal ? "Administration" : w?.org.name || "11 Inf Div HQ"}
+          </span>
           <div>
             <ThemeSwitch />
             <button
@@ -449,11 +567,6 @@ function Shell({ id }: { id: string }) {
               </small>
               <h1>{view === "Agenda" ? "Your agenda" : view}</h1>
             </div>
-            {w && cal && w.me.role !== "viewer" && (
-              <button className="primary" onClick={() => { setEventSlot(null); setOpen("new"); }}>
-                <Plus size={18} /> New event
-              </button>
-            )}
           </div>
           {!online && (
             <p role="status">
@@ -479,7 +592,15 @@ function Shell({ id }: { id: string }) {
                   open={setOpen}
                   refresh={refresh}
                 />
-              ) : portal ? <AdminPortal key={view+route.search} page={view} w={w} refresh={refresh} open={setOpen}/> : (
+              ) : portal ? (
+                <AdminPortal
+                  key={view + route.search}
+                  page={view}
+                  w={w}
+                  refresh={refresh}
+                  open={setOpen}
+                />
+              ) : (
                 <Operations
                   key={view + route.key}
                   w={w}
@@ -492,24 +613,48 @@ function Shell({ id }: { id: string }) {
               <p aria-busy="true">Synchronizing workspace…</p>
             ) : null}
             {w && createSlot && w.me.role !== "viewer" && (
-              <Modal title={DateTime.fromISO(createSlot, { zone: w.org.timezone }).toFormat("cccc, d LLLL yyyy")} close={() => setCreateSlot(null)}>
-                <footer>
-                  <button className="primary" onClick={() => {
-                    setEventSlot(createSlot);
-                    setCreateSlot(null);
-                    setOpen("new");
-                  }}>Create event</button>
-                  {(canAssignTask || w.v2) && <button onClick={() => {
-                    const params = new URLSearchParams({ create: canAssignTask ? "1" : "personal", slot: createSlot });
-                    setCreateSlot(null);
-                    navigate("/tasks?" + params);
-                  }}>{canAssignTask ? "Create task" : "Create personal task"}</button>}
+              <Modal
+                compact
+                title={DateTime.fromISO(createSlot, {
+                  zone: w.org.timezone,
+                }).toFormat("cccc, d LLLL yyyy")}
+                close={() => setCreateSlot(null)}
+              >
+                <footer className="create-actions">
+                  <button
+                    className="primary"
+                    onClick={() => {
+                      setEventSlot(createSlot);
+                      setCreateSlot(null);
+                      setOpen("new");
+                    }}
+                  >
+                    <CalendarDays size={18} />
+                    Create Event
+                  </button>
+                  <button
+                    onClick={() => {
+                      const params = new URLSearchParams({
+                        create: "1",
+                        slot: createSlot,
+                      });
+                      setCreateSlot(null);
+                      navigate("/tasks?" + params);
+                    }}
+                  >
+                    <ListTodo size={18} />
+                    Assign Task
+                  </button>
                 </footer>
               </Modal>
             )}
             {open &&
               w &&
-              (open === "new" || w.events.some((e) => e.id === open.id)) && (
+              (open === "new" ||
+                w.events.some(
+                  (e) =>
+                    e.id === open.id && !e.archived && e.status !== "Cancelled",
+                )) && (
                 <EventForm
                   w={w}
                   key={open === "new" ? "new" : open.id}
@@ -519,30 +664,54 @@ function Shell({ id }: { id: string }) {
                       : w.events.find((e) => e.id === open.id)
                   }
                   date={eventSlot ?? day}
-                  close={() => { setOpen(null); setEventSlot(null); }}
+                  close={() => {
+                    setOpen(null);
+                    setEventSlot(null);
+                  }}
                   refresh={refresh}
                 />
               )}
           </Suspense>
           {w && historyView && (
             <nav aria-label="History pages">
-              {offset > 0 && <button onClick={() => navigate("?page=" + offset / 50)}>Previous page</button>}
-              {(page === "Audit Logs" ? w.audit : w.notices).length > 50 &&
-                <button onClick={() => navigate("?page=" + (offset / 50 + 2))}>Next page</button>}
+              {offset > 0 && (
+                <button onClick={() => navigate("?page=" + offset / 50)}>
+                  Previous page
+                </button>
+              )}
+              {(page === "Audit Logs" ? w.audit : w.notices).length > 50 && (
+                <button onClick={() => navigate("?page=" + (offset / 50 + 2))}>
+                  Next page
+                </button>
+              )}
             </nav>
           )}
         </main>
       </div>
       {w && !portal && w.me.role !== "viewer" && (
-        <button className="fab primary" aria-label="Create" onClick={() => setCreateSlot(day)}>
+        <button
+          className="fab primary"
+          aria-label="Create"
+          onClick={() => setCreateSlot(day)}
+        >
           <Plus />
         </button>
       )}
-      <nav className="mobile-nav" aria-label={portal?"Administration shortcuts":"Staff shortcuts"}>
-        {portal && <button onClick={()=>go("Calendar")}><CalendarDays size={18}/>Calendar</button>}
+      <nav
+        className="mobile-nav"
+        aria-label={portal ? "Administration shortcuts" : "Staff shortcuts"}
+      >
+        {portal && (
+          <button onClick={() => go("Calendar")}>
+            <CalendarDays size={18} />
+            Calendar
+          </button>
+        )}
         {menus
           .filter(([s]) =>
-            portal ? ["Roles","Records","Audit Logs"].includes(s) && allowed(s) : ["Calendar", "Tasks", "Notifications", "Settings"].includes(s),
+            portal
+              ? ["Roles", "Records", "Audit Logs"].includes(s) && allowed(s)
+              : ["Calendar", "Tasks", "Notifications", "Settings"].includes(s),
           )
           .map(([s, I]) => (
             <button key={s} onClick={() => go(s)}>
@@ -559,15 +728,25 @@ function Gate({ id }: { id: string }) {
   useEffect(() => {
     let active = true;
     async function check() {
-      const { data, error } = await db.auth.mfa.getAuthenticatorAssuranceLevel();
+      const { data, error } =
+        await db.auth.mfa.getAuthenticatorAssuranceLevel();
       if (error || !data) throw Error("Session unavailable");
       if (data.currentLevel === "aal2") return "ready";
       if (data.nextLevel === "aal2") return "challenge";
-      return (await rows(db.rpc("privileged_mfa_required"))) ? "enroll" : "ready";
+      return (await rows(db.rpc("privileged_mfa_required")))
+        ? "enroll"
+        : "ready";
     }
-    void check().then((next) => { if (active) set(next); })
-      .catch(() => { if (active) set("error"); });
-    return () => { active = false; };
+    void check()
+      .then((next) => {
+        if (active) set(next);
+      })
+      .catch(() => {
+        if (active) set("error");
+      });
+    return () => {
+      active = false;
+    };
   }, [id]);
   return gate === "ready" ? (
     <Shell id={id} />
@@ -610,7 +789,9 @@ function App() {
 }
 createRoot(document.getElementById("root")!).render(
   <BrowserRouter>
-    <WorkspaceBoundary><App /></WorkspaceBoundary>
+    <WorkspaceBoundary>
+      <App />
+    </WorkspaceBoundary>
   </BrowserRouter>,
 );
 if ("serviceWorker" in navigator)
