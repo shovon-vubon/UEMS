@@ -9,12 +9,12 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { DateTime } from "luxon";
 import { changeEvent, editable, type Workspace, type EventRow } from "./data";
 import { Empty } from "./common";
-import DailyMessage from "./calendar/DailyMessage";
+import { eventsOnDay } from "./calendar/dayEvents";
 export default function Calendar({
   w,
   day,
   setDay,
-  create,
+  selectSlot,
   page,
   open,
   refresh,
@@ -22,7 +22,7 @@ export default function Calendar({
   w: Workspace;
   day: string;
   setDay: (s: string) => void;
-  create?: (slot: string) => void;
+  selectSlot: (slot: string) => void;
   page: string;
   open: (e: EventRow) => void;
   refresh: () => void;
@@ -34,7 +34,6 @@ export default function Calendar({
     ),
     tasks = page !== "Calendar";
   const [message, msg] = useState("");
-  const [reportOpen, setReportOpen] = useState(false);
   useEffect(() => {
     ref.current?.getApi().gotoDate(day);
   }, [day]);
@@ -100,13 +99,8 @@ export default function Calendar({
   ).sort();
   return (
     <>
-      <div className="toolbar">
+      <div className="toolbar calendar-toolbar">
         <div className="date-controls">
-          <button
-            onClick={() => setDay(DateTime.now().setZone(zone).toISODate()!)}
-          >
-            Today
-          </button>
           <button
             aria-label="Previous period"
             className="icon"
@@ -121,7 +115,6 @@ export default function Calendar({
           >
             <ChevronRight />
           </button>
-          <b>{date.toFormat("LLLL yyyy")}</b>
         </div>
         <div>
           <input
@@ -152,19 +145,6 @@ export default function Calendar({
           </select>
         </div>
       </div>
-      <div className="toolbar">
-        {page === "Calendar" && (
-          <button onClick={() => setReportOpen(true)}>Daily message</button>
-        )}
-      </div>
-      {reportOpen && (
-        <DailyMessage
-          day={day}
-          zone={zone}
-          org={w.me.org}
-          close={() => setReportOpen(false)}
-        />
-      )}
       {message && <p role="alert">{message}</p>}
       {agenda ? (
         <section className="agenda">
@@ -258,17 +238,30 @@ export default function Calendar({
                 }))
               : []),
           ]}
-          navLinks={!!create && view === "dayGridMonth"}
-          navLinkHint={(label) => "Create on " + label}
+          navLinks
+          navLinkHint={(label) => "View events on " + label}
           navLinkDayClick={(date) =>
-            create?.(DateTime.fromJSDate(date, { zone }).toISODate()!)
+            selectSlot(DateTime.fromJSDate(date, { zone }).toISODate()!)
           }
-          dateClick={create && (({ dateStr }) => create(dateStr))}
+          dateClick={({ dateStr }) => selectSlot(dateStr)}
           dayMaxEvents={3}
           eventClick={(a) => {
             const e = events.find((x) => x.id === a.event.id);
-            if (e) open(e);
-            else msg(a.event.title);
+            if (!e) return msg(a.event.title);
+            if (view === "dayGridMonth" && !a.el.closest(".fc-popover")) {
+              // A multi-day bar may span cells beyond the one that owns it.
+              const cell = a.jsEvent.detail
+                ? document
+                    .elementsFromPoint(a.jsEvent.clientX, a.jsEvent.clientY)
+                    .find((node) => node.matches(".fc-daygrid-day[data-date]"))
+                : null;
+              const slot = (cell ?? a.el.closest("[data-date]"))?.getAttribute(
+                "data-date",
+              );
+              if (slot && eventsOnDay(events, slot, zone).length > 1)
+                return selectSlot(slot);
+            }
+            open(e);
           }}
           eventChange={async (a) => {
             const e = events.find((x) => x.id === a.event.id);

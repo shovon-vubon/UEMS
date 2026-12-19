@@ -22,6 +22,7 @@ import {
   LayoutDashboard,
   ListTodo,
   Bell,
+  MessageSquareText,
   Network,
   ChartNoAxesColumn,
   Users,
@@ -34,7 +35,6 @@ import {
   Eye,
   EyeOff,
   ArrowRight,
-  Clock3,
   LockKeyhole,
 } from "lucide-react";
 import {
@@ -51,6 +51,8 @@ import {
 import { Mark, Field, Modal, ThemeSwitch } from "./common";
 import Mfa from "./Mfa";
 import { cacheAgenda, clearAgenda } from "./offline";
+import { eventsOnDay, eventTime } from "./calendar/dayEvents";
+import DailyMessage from "./calendar/DailyMessage";
 import "./style.css";
 const Calendar = lazy(() => import("./Calendar")),
   Operations = lazy(() => import("./Operations")),
@@ -235,7 +237,8 @@ function Shell({ id }: { id: string }) {
     }),
     [error, err] = useState(""),
     [open, setOpen] = useState<EventRow | "new" | null>(null),
-    [createSlot, setCreateSlot] = useState<string | null>(null),
+    [reportOpen, setReportOpen] = useState(false),
+    [selectedSlot, setSelectedSlot] = useState<string | null>(null),
     [eventSlot, setEventSlot] = useState<string | null>(null),
     [side, sidebar] = useState(false),
     [sync, lastSync] = useState(""),
@@ -354,9 +357,10 @@ function Shell({ id }: { id: string }) {
   );
   useEffect(() => {
     function closeOnNavigation() {
+      setReportOpen(false);
       setOpen(null);
       setEventSlot(null);
-      setCreateSlot(null);
+      setSelectedSlot(null);
     }
     window.addEventListener("popstate", closeOnNavigation);
     return () => window.removeEventListener("popstate", closeOnNavigation);
@@ -405,6 +409,9 @@ function Shell({ id }: { id: string }) {
       "Forecast Events",
     ].includes(view);
   const portal = adminPages.includes(view);
+  const selectedEvents = w && selectedSlot
+    ? eventsOnDay(w.events, selectedSlot, w.org.timezone)
+    : [];
   const unread = w?.unread ?? 0;
   const swipeStart = useRef<{ id: number; x: number; y: number } | null>(null);
   const menuToggle = useRef<HTMLButtonElement>(null);
@@ -489,15 +496,15 @@ function Shell({ id }: { id: string }) {
           {portal && (
             <button onClick={() => go("Calendar")}>Return to calendar</button>
           )}
+          {!portal && w && !admin(w.me) && (
+            <strong className="sidebar-name">{w.me.display_name}</strong>
+          )}
+          {!portal && w && admin(w.me) && firstAdmin && (
+            <button onClick={() => go(firstAdmin)}>Administration</button>
+          )}
           {menus
-            .filter(
-              ([s]) =>
-                allowed(s) &&
-                (portal
-                  ? adminPages.includes(s)
-                  : ["Calendar", "Tasks", "Notifications", "Settings"].includes(
-                      s,
-                    )),
+            .filter(([s]) =>
+              portal ? adminPages.includes(s) && allowed(s) : s === "Settings",
             )
             .map(([s, Icon]) => (
               <button
@@ -511,12 +518,8 @@ function Shell({ id }: { id: string }) {
               >
                 <Icon size={18} />
                 {s}
-                {s === "Notifications" && unread > 0 && <small>{unread}</small>}
               </button>
             ))}
-          {!portal && firstAdmin && (
-            <button onClick={() => go(firstAdmin)}>Administration</button>
-          )}
         </nav>
         <button className="logout" onClick={() => void logout()}>
           <LogOut size={17} /> Sign out
@@ -536,38 +539,14 @@ function Shell({ id }: { id: string }) {
           <span>
             {portal ? "Administration" : w?.org.name || "11 Inf Div HQ"}
           </span>
-          <div>
-            <ThemeSwitch />
-            <button
-              aria-label={"Notifications, " + unread + " unread"}
-              className="icon"
-              onClick={() => go("Notifications")}
-            >
-              <Bell size={19} />
-              {unread > 0 && <i />}
-            </button>
-            <button
-              className="avatar"
-              onClick={() => go("Settings")}
-              aria-label="Profile settings"
-            >
-              {w?.me.display_name
-                .split(" ")
-                .map((s) => s[0])
-                .slice(0, 2)
-                .join("") || "•"}
-            </button>
-          </div>
+          <ThemeSwitch />
         </header>
         <main className="workspace">
-          <div className="page-title">
-            <div>
-              <small>
-                <Clock3 size={14} /> {w?.org.timezone || "Asia/Dhaka"}
-              </small>
+          {view !== "Calendar" && (
+            <div className="page-title">
               <h1>{view === "Agenda" ? "Your agenda" : view}</h1>
             </div>
-          </div>
+          )}
           {!online && (
             <p role="status">
               Offline · Last synchronized {sync || "before this session"} ·{" "}
@@ -587,7 +566,7 @@ function Shell({ id }: { id: string }) {
                   w={w}
                   day={day}
                   setDay={setDay}
-                  create={w.me.role !== "viewer" ? setCreateSlot : undefined}
+                  selectSlot={setSelectedSlot}
                   page={view}
                   open={setOpen}
                   refresh={refresh}
@@ -612,40 +591,59 @@ function Shell({ id }: { id: string }) {
             ) : !error && online ? (
               <p aria-busy="true">Synchronizing workspace…</p>
             ) : null}
-            {w && createSlot && w.me.role !== "viewer" && (
+            {w && selectedSlot && (
               <Modal
                 compact
-                title={DateTime.fromISO(createSlot, {
+                title={DateTime.fromISO(selectedSlot, {
                   zone: w.org.timezone,
                 }).toFormat("cccc, d LLLL yyyy")}
-                close={() => setCreateSlot(null)}
+                close={() => setSelectedSlot(null)}
               >
-                <footer className="create-actions">
-                  <button
-                    className="primary"
-                    onClick={() => {
-                      setEventSlot(createSlot);
-                      setCreateSlot(null);
-                      setOpen("new");
-                    }}
-                  >
-                    <CalendarDays size={18} />
-                    Create Event
-                  </button>
-                  <button
-                    onClick={() => {
-                      const params = new URLSearchParams({
-                        create: "1",
-                        slot: createSlot,
-                      });
-                      setCreateSlot(null);
-                      navigate("/tasks?" + params);
-                    }}
-                  >
-                    <ListTodo size={18} />
-                    Assign Task
-                  </button>
-                </footer>
+                <section className="day-events" aria-label="Events on this date">
+                  {selectedEvents.map((event) => (
+                    <button
+                      key={event.id}
+                      onClick={() => {
+                        setSelectedSlot(null);
+                        setOpen(event);
+                      }}
+                    >
+                      <small>{eventTime(event, w.org.timezone)}</small>
+                      <strong>{event.title}</strong>
+                      {event.location && <small>{event.location}</small>}
+                    </button>
+                  ))}
+                </section>
+                {w.me.role === "viewer" ? (
+                  selectedEvents.length === 0 && <p>No events on this date.</p>
+                ) : (
+                  <footer className="create-actions">
+                    <button
+                      className="primary"
+                      onClick={() => {
+                        setEventSlot(selectedSlot);
+                        setSelectedSlot(null);
+                        setOpen("new");
+                      }}
+                    >
+                      <CalendarDays size={18} />
+                      Create Event
+                    </button>
+                    <button
+                      onClick={() => {
+                        const params = new URLSearchParams({
+                          create: "1",
+                          slot: selectedSlot,
+                        });
+                        setSelectedSlot(null);
+                        navigate("/tasks?" + params);
+                      }}
+                    >
+                      <ListTodo size={18} />
+                      Assign Task
+                    </button>
+                  </footer>
+                )}
               </Modal>
             )}
             {open &&
@@ -692,13 +690,13 @@ function Shell({ id }: { id: string }) {
         <button
           className="fab primary"
           aria-label="Create"
-          onClick={() => setCreateSlot(day)}
+          onClick={() => setSelectedSlot(day)}
         >
           <Plus />
         </button>
       )}
       <nav
-        className="mobile-nav"
+        className={portal ? "mobile-nav" : "mobile-nav staff-shortcuts"}
         aria-label={portal ? "Administration shortcuts" : "Staff shortcuts"}
       >
         {portal && (
@@ -711,15 +709,43 @@ function Shell({ id }: { id: string }) {
           .filter(([s]) =>
             portal
               ? ["Roles", "Records", "Audit Logs"].includes(s) && allowed(s)
-              : ["Calendar", "Tasks", "Notifications", "Settings"].includes(s),
+              : ["Calendar", "Tasks", "Notifications"].includes(s),
           )
           .map(([s, I]) => (
-            <button key={s} onClick={() => go(s)}>
+            <button
+              key={s}
+              aria-current={
+                !reportOpen && (s === "Calendar" ? cal : view === s) ? "page" : undefined
+              }
+              aria-label={
+                s === "Notifications" ? "Notifications, " + unread + " unread" : undefined
+              }
+              onClick={() => go(s)}
+            >
               <I size={19} />
               {s}
             </button>
           ))}
+        {!portal && (
+          <button
+            disabled={!w}
+            aria-haspopup="dialog"
+            aria-expanded={reportOpen}
+            onClick={() => setReportOpen(true)}
+          >
+            <MessageSquareText size={19} />
+            Daily message
+          </button>
+        )}
       </nav>
+      {reportOpen && w && !portal && (
+        <DailyMessage
+          day={day}
+          zone={w.org.timezone}
+          org={w.me.org}
+          close={() => setReportOpen(false)}
+        />
+      )}
     </div>
   );
 }

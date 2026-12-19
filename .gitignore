@@ -13,3 +13,6 @@ android-widget/build/
 android-widget/app/build/
 android-widget/local.properties
 android-widget/.kotlin/
+
+/android-widget/app/src/main/res/values/firebase.xml
+/android-widget/app/google-services.json

@@ -23,6 +23,7 @@ export function ThemeSwitch() {
   return (
     <button
       type="button"
+      className="theme-switch"
       aria-label={label}
       title={label}
       onClick={() => {

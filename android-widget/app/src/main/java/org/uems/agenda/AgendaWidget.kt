@@ -4,10 +4,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
 
-internal fun widgetConnection(origin: String, token: String? = null, setup: Boolean = false): HttpURLConnection {
+internal fun widgetConnection(origin: String, token: String? = null, setup: Boolean = false, register: Boolean = false): HttpURLConnection {
     val trustedOrigin = secureOrigin(origin, BuildConfig.DEBUG)
     val widgetUrl = if (trustedOrigin in setOf("https://uems-production-3d598.web.app","https://uems-production-3d598.firebaseapp.com")) "https://mkfihroejvfigzahtqtj.supabase.co/functions/v1/api/widget" else trustedOrigin+"/api/widget"
-    val connection = URL(widgetUrl + if (setup) "/setup" else "").openConnection() as HttpURLConnection
+    val endpoint = if (register) widgetUrl.removeSuffix("api/widget") + "widget-refresh/register"
+                   else widgetUrl + if (setup) "/setup" else ""
+    val connection = URL(endpoint).openConnection() as HttpURLConnection
     try {
         connection.requestMethod="POST"; connection.instanceFollowRedirects=false; connection.doOutput=true
         connection.connectTimeout=5000; connection.readTimeout=5000

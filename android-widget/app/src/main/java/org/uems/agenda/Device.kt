@@ -20,7 +20,7 @@ internal fun secureOrigin(input: String, usbDebug: Boolean = false): String {
     return "https://" + uri.rawAuthority
 }
 
-internal class Device(context: Context) {
+internal class Device(private val context: Context) {
     private val prefs = context.getSharedPreferences("pairing", Context.MODE_PRIVATE)
     private val alias = "uems-widget-access"
     private fun key(): SecretKey {
@@ -38,6 +38,7 @@ internal class Device(context: Context) {
         val encrypted = cipher.doFinal(code.toByteArray())
         prefs.edit().putString("origin", origin).putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
             .putString("token", Base64.encodeToString(encrypted, Base64.NO_WRAP)).apply()
+        registerAgenda(context)
     }
     fun read(): Pair<String,String>? {
         val origin = prefs.getString("origin", null) ?: return null

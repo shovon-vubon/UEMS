@@ -319,16 +319,19 @@ dialog header {
   padding: 0 30px;
   justify-content: flex-start;
 }
-.top > div {
-  margin-left: auto;
-  display: flex;
-  gap: 16px;
+.theme-switch {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
 }
-.avatar {
-  border-radius: 50%;
-  width: 38px;
-  background: #e8eddf;
-  color: #31553f;
+.top > .theme-switch {
+  margin-inline-start: auto;
 }
 .workspace {
   max-width: 1460px;
@@ -348,6 +351,32 @@ dialog header {
 .toolbar {
   margin-bottom: 14px;
   flex-wrap: wrap;
+}
+@media (max-width: 480px) {
+  .calendar-toolbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+  .calendar-toolbar > .date-controls {
+    gap: 0;
+  }
+  .calendar-toolbar > div:last-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 4px;
+  }
+  .calendar-toolbar :is(input, select) {
+    width: 100%;
+    min-width: 0;
+    font-size: 13px;
+    padding-inline: 4px;
+  }
+  .mobile-nav.staff-shortcuts button {
+    font-size: clamp(10px, 2.9vw, 11px);
+    white-space: nowrap;
+  }
 }
 .toolbar > div,
 .date-controls {
@@ -500,6 +529,46 @@ td {
 }
 .mobile-nav {
   display: none;
+}
+.mobile-nav button:is([aria-current="page"], [aria-expanded="true"]) {
+  color: #fff;
+  background: var(--green);
+  font-weight: 700;
+}
+:root[data-theme="dark"] .mobile-nav button:is([aria-current="page"], [aria-expanded="true"]) {
+  color: #123628;
+  background: #a5e4c3;
+}
+.sidebar-name {
+  padding: 9px 14px;
+  overflow-wrap: anywhere;
+}
+@media screen and (min-width: 801px) {
+  .shell:has(.staff-shortcuts) {
+    --bottom-nav-height: 3.75rem;
+  }
+  .content:has(~ .staff-shortcuts) {
+    padding-bottom: var(--bottom-nav-height);
+  }
+  .staff-shortcuts {
+    position: fixed;
+    inset: auto 0 0 228px;
+    z-index: 8;
+    height: var(--bottom-nav-height);
+    background: var(--panel);
+    border-top: 1px solid var(--line);
+    display: flex;
+    justify-content: space-evenly;
+    align-items: center;
+  }
+  .side-open .staff-shortcuts {
+    left: 0;
+  }
+  .staff-shortcuts button {
+    background: transparent;
+    border: 0;
+    gap: 8px;
+  }
 }
 .drawer-backdrop {
   display: none;
@@ -676,6 +745,23 @@ fieldset {
 dialog.compact {
   width: min(24rem, 94vw);
 }
+.day-events:not(:empty) {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+}
+.day-events button {
+  display: grid;
+  justify-content: stretch;
+  gap: 3px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  background: var(--bg);
+}
+.day-events small {
+  color: var(--muted);
+}
 .create-actions {
   display: grid;
   grid-template-columns: 1fr;
@@ -832,7 +918,6 @@ article {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.top > div,
 button svg {
   flex-shrink: 0;
 }
@@ -862,9 +947,6 @@ dialog {
   }
   .workspace {
     padding-bottom: calc(var(--bottom-nav-height) + 4.25rem);
-  }
-  .top > div {
-    gap: clamp(2px, 1vw, 10px);
   }
   .fc .fc-daygrid-event {
     overflow: hidden;

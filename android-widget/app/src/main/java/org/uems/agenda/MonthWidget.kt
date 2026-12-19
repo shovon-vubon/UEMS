@@ -46,6 +46,7 @@ class AgendaReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget = AgendaWidget()
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
+        registerAgenda(context)
         val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         val periodic = PeriodicWorkRequestBuilder<AgendaUpdate>(30, TimeUnit.MINUTES)
             .setConstraints(network).build()
@@ -70,6 +71,7 @@ class AgendaReceiver : GlanceAppWidgetReceiver() {
 
 class AgendaUpdate(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        if (inputData.getBoolean("register", true)) registerAgenda(applicationContext)
         refreshCalendars(applicationContext)
         return Result.success()
     }

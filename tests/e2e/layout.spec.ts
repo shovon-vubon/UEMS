@@ -15,6 +15,51 @@ test("viewport fits calendar, editing, settings and reports", async ({
   await expect(page.getByLabel("Calendar view")).toBeVisible();
   await expect(page.getByRole("button", { name: "Filters" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New event" })).toHaveCount(0);
+  await expect(page.locator(".mobile-nav button")).toHaveText([
+    "Calendar",
+    "Tasks",
+    "Notifications",
+    "Daily message",
+  ]);
+  await expect(page.locator("aside button")).toHaveText([
+    "Administration",
+    "Settings",
+    "Sign out",
+  ]);
+  await expect(page.locator(".staff-shortcuts")).toBeVisible();
+  await expect(page.locator(".page-title")).toHaveCount(0);
+  await expect(page.locator(".calendar-toolbar button")).toHaveCount(2);
+  await expect(page.locator(".date-controls b")).toHaveCount(0);
+  const current = page.locator('.mobile-nav [aria-current="page"]');
+  await expect(current).toHaveText(["Calendar"]);
+  const shortcuts = page.locator(".staff-shortcuts");
+  await shortcuts.getByText("Tasks", { exact: true }).click();
+  await expect(current).toHaveText(["Tasks"]);
+  const daily = shortcuts.getByRole("button", { name: "Daily message" });
+  await daily.click();
+  await expect(page.getByLabel("Report date")).toBeVisible();
+  await expect(daily).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(current).toHaveText(["Tasks"]);
+  await expect(page.locator(".page-title small")).toHaveCount(0);
+  await shortcuts.getByText("Notifications", { exact: true }).click();
+  await expect(current).toHaveText(["Notifications"]);
+  await page.reload();
+  await expect(current).toHaveText(["Notifications"]);
+  await page.goBack();
+  await expect(current).toHaveText(["Tasks"]);
+  await shortcuts.getByText("Calendar", { exact: true }).click();
+  await expect(current).toHaveText(["Calendar"]);
+  await expect(page.getByLabel("Calendar view")).toBeVisible();
+  const header = page.locator("header.top");
+  await expect(header.locator("button")).toHaveCount(2);
+  const theme = header.getByRole("button", { name: /Switch to .* mode/ });
+  await expect(theme).toHaveCSS("border-top-width", "0px");
+  const initial = await theme.getAttribute("aria-label");
+  await theme.click();
+  await expect(theme).not.toHaveAttribute("aria-label", initial!);
+  await theme.click();
+  await expect(theme).toHaveAttribute("aria-label", initial!);
   async function inspect(label: string) {
     const viewport = page.viewportSize()!;
     if (info.project.name === "mobile") {
@@ -92,7 +137,10 @@ test("Settings installs the web app using the browser prompt", async ({
     );
     window.dispatchEvent(event);
   });
-  await page.getByRole("button", { name: "Profile settings" }).click();
+  const settings = page.locator("aside nav").getByText("Settings", { exact: true });
+  if (!(await settings.isVisible()))
+    await page.getByRole("button", { name: "Toggle sidebar" }).click();
+  await settings.click();
   await page.getByRole("button", { name: "Add to home screen" }).click();
   await expect(page.getByText("Installed on this device.")).toBeVisible();
   await expect(
@@ -114,5 +162,33 @@ test("Settings installs the web app using the browser prompt", async ({
     );
   } else {
     await expect(widget).toHaveCount(0);
+  }
+});
+
+test("theme button stays aligned on staff and administration screens", async ({ page }) => {
+  await page.goto("/calendar");
+  await page.getByLabel("Username", { exact: true }).fill(process.env.ADMIN_USERNAME!);
+  await page.getByLabel("Password", { exact: true }).fill(process.env.ADMIN_PASSWORD!);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByLabel("Calendar view")).toBeVisible();
+  for (const route of ["/calendar", "/admin"]) {
+    await page.goto(route);
+    const header = page.locator("header.top");
+    await expect(header.locator(".theme-switch")).toBeVisible();
+    if (route === "/admin") await expect(header).toContainText("Administration");
+    for (const width of [320, 390, 820, 1440]) {
+      await page.setViewportSize({ width, height: 820 });
+      const offsets = await header.evaluate((bar) => {
+        const icon = bar.querySelector(".theme-switch svg")!.getBoundingClientRect();
+        const button = bar.querySelector(".theme-switch")!.getBoundingClientRect();
+        const box = bar.getBoundingClientRect();
+        return [
+          box.right - button.right - parseFloat(getComputedStyle(bar).paddingRight),
+          (box.top + box.bottom - icon.top - icon.bottom) / 2,
+          (button.left + button.right - icon.left - icon.right) / 2,
+        ];
+      });
+      for (const offset of offsets) expect(Math.abs(offset)).toBeLessThan(1);
+    }
   }
 });
