@@ -552,7 +552,7 @@ function Shell({ id }: { id: string }) {
         </nav>
         <div className="developer-credit">
           <span>Dev By</span>{" "}
-          <strong>BA-12218 Capt Shovon,</strong>{" "}
+          <strong>BA-12218 Capt Shovon</strong>{" "}
           <span>5 Sig Bn.</span>
         </div>
         <button className="logout" onClick={() => void logout()}>

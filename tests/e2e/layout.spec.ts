@@ -27,7 +27,7 @@ test("viewport fits calendar, editing, settings and reports", async ({
     "Sign out",
   ]);
   await expect(page.locator("aside .developer-credit")).toHaveText(
-    "Dev By BA-12218 Capt Shovon, 5 Sig Bn.",
+    "Dev By BA-12218 Capt Shovon 5 Sig Bn.",
   );
   await expect(page.locator(".staff-shortcuts")).toBeVisible();
   await expect(page.locator(".page-title")).toHaveCount(0);
