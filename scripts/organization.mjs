@@ -83,11 +83,15 @@ const put = (file, value) =>
       : JSON.stringify(value, null, 2),
   );
 const browser = await chromium.launch();
+const crest = brand.crest ? await readFile("deployments/" + id + ".png") : null;
 try {
   const page = await browser.newPage();
   for (const size of [192, 512]) {
     await page.setViewportSize({ width: size, height: size });
-    await page.setContent(
+    if (crest) {
+      await page.setContent('<body style="margin:0;background:#f3faff;display:grid;place-items:center;height:100vh"><img style="width:80%;height:80%;object-fit:contain" src="data:image/png;base64,' + crest.toString("base64") + '">');
+      await page.locator("img").evaluate(img => img.decode());
+    } else await page.setContent(
       '<style>body{margin:0}</style><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="' +
         brand.color +
         '" d="M0 0H100V100H0Z"/><g fill="none" stroke="white" stroke-width="5" stroke-linecap="round"><rect x="23" y="26" width="54" height="51" rx="7"/><path d="M24 41H76M36 20V31M64 20V31M37 58L47 67L64 50"/></g></svg>',
@@ -97,9 +101,10 @@ try {
 } finally {
   await browser.close();
 }
-await copyFile(join(assets, "icon-512.png"), join(assets, "logo.png"));
+if (crest) await put(join(assets,"logo.png"),crest);
+else await copyFile(join(assets, "icon-512.png"), join(assets, "logo.png"));
 for (const name of ["theme.js", "offline.js", "offline.html", "sw.js"]) {
-  const body = (await read("public/" + name)).replaceAll(
+  const body = (await read("public/" + name)).replaceAll("#174e3b",brand.color).replaceAll("#f6f8f5","#f2f8fe").replaceAll(
     "11 Inf Div HQ",
     brand.name,
   );
@@ -110,6 +115,7 @@ await put(join(assets, "manifest.webmanifest"), {
   name: brand.name,
   short_name: brand.shortName,
   theme_color: brand.color,
+  background_color: "#f2f8fe",
 });
 const origins = preview
   ? ["https://" + id + ".invalid"]
@@ -216,6 +222,7 @@ await build({
       },
       transformIndexHtml(html) {
         return html
+          .replace("<html",'<html data-standalone="true"')
           .replaceAll("11 Inf Div HQ", brand.name)
           .replaceAll("#174e3b", brand.color);
       },

@@ -172,6 +172,41 @@ article small {
 .org-login .signin h1 { margin: 18px 0 0; font-size: 25px; }
 .org-login .signin p { margin: 6px 0 16px; }
 .org-login .signin .assist { margin-bottom: 0; }
+:root[data-standalone] body {
+  --green: #084a86;
+  --ink: #102b46;
+  --line: #ccdeee;
+  --muted: #455f79;
+  --bg: #f2f8fe;
+}
+:root[data-standalone][data-theme="dark"] body {
+  --ink: #e2f0ff;
+  --line: #2b4b68;
+  --panel: #102943;
+  --muted: #bad1e8;
+  --bg: #071b30;
+}
+:root[data-standalone] .selected,
+:root[data-standalone][data-theme="dark"] .mobile-nav button:is([aria-current="page"], [aria-expanded="true"]) {
+  background: #cdeaff;
+  color: #063b6b;
+}
+:root[data-standalone] .mark,
+:root[data-standalone] .org-identity .mark {
+  background: #f3faff;
+  border-radius: 12px;
+  padding: 2px;
+}
+:root[data-standalone] .mark > img { transform: none; }
+:root[data-standalone] .org-identity .mark { width: 74px; height: 76px; }
+:root[data-standalone] .org-identity strong { font-size: 24px; }
+:root[data-standalone] .org-login {
+  background: radial-gradient(ellipse at 10% 0%, #62c4ff44, transparent 65%), var(--bg);
+}
+:root[data-standalone] .org-login .signin {
+  border-top: 4px solid #158cd1;
+  box-shadow: 0 14px 42px #063b6b15;
+}
 .cover {
   background: #173f32;
   color: #f4f8ef;

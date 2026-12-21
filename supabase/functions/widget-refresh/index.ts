@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
 import { importPKCS8, SignJWT } from "npm:jose@5.10.0";
+import { timingSafeEqual } from "node:crypto";
 const project = Deno.env.get("UEMS_FIREBASE_PROJECT");
 const packageName = Deno.env.get("UEMS_ANDROID_PACKAGE");
 if (
@@ -70,11 +71,14 @@ Deno.serve(async (req) => {
       return reply(error ? 503 : data ? 204 : 403);
     }
     if (route === "validate") {
-      if (
-        req.headers.get("authorization") !==
-        "Bearer " + Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")
-      )
-        return reply(403);
+      // The gateway authenticates the project JWT. Only the delivery worker
+      // may run this validation-only request, which has no recipient token.
+      const token = Deno.env.get("WORKER_TOKEN");
+      const encoder = new TextEncoder();
+      const expected = encoder.encode("Bearer " + token);
+      const supplied = encoder.encode(req.headers.get("x-uems-worker") || "");
+      if (!token || supplied.length !== expected.length ||
+          !timingSafeEqual(supplied, expected)) return reply(403);
       const probe = await fetch(messagingUrl, {
         method: "POST",
         headers: {

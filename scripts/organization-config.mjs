@@ -11,6 +11,7 @@ export const profile = z.strictObject({
   name: label.min(1),
   shortName: label.min(1).max(24),
   color: z.string().regex(/^#[a-f0-9]{6}$/i),
+  crest: z.boolean().optional(),
   androidPackage: z.string().regex(/^org\.uems\.agenda\.[a-z][a-z0-9_]{1,40}$/),
   developer: label,
   unit: label,
