@@ -26,6 +26,9 @@ test("viewport fits calendar, editing, settings and reports", async ({
     "Settings",
     "Sign out",
   ]);
+  await expect(page.locator("aside .developer-credit")).toHaveText(
+    "Dev By BA-12218 Capt Shovon, 5 Sig Bn.",
+  );
   await expect(page.locator(".staff-shortcuts")).toBeVisible();
   await expect(page.locator(".page-title")).toHaveCount(0);
   await expect(page.locator(".calendar-toolbar button")).toHaveCount(2);
@@ -111,6 +114,17 @@ test("viewport fits calendar, editing, settings and reports", async ({
   ).toBeVisible();
   await expect(page.getByText(/Set up authenticator/)).toHaveCount(0);
   await inspect("settings");
+  await page.getByRole("button", { name: "Change password" }).click();
+  const newPassword = page.getByLabel("New password");
+  const showPassword = page.getByLabel("Show password");
+  await expect(newPassword).toHaveAttribute("type", "password");
+  await newPassword.fill("sample input");
+  await showPassword.check();
+  await expect(newPassword).toHaveAttribute("type", "text");
+  await showPassword.uncheck();
+  await expect(newPassword).toHaveAttribute("type", "password");
+  await expect(newPassword).toHaveValue("sample input");
+  await page.keyboard.press("Escape");
   await page.goto("/reports");
   await expect(page.locator("table")).toBeVisible();
   await inspect("reports");

@@ -295,8 +295,17 @@ aside nav button,
   background: #e4eee5;
   color: #204d38;
 }
-.logout {
+.developer-credit {
   margin-top: auto;
+  border-top: 1px solid var(--line);
+  padding: 14px 14px 0;
+  display: grid;
+  gap: 3px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.developer-credit span {
+  color: var(--muted);
 }
 .content {
   min-width: 0;

@@ -28,6 +28,34 @@ type Props = {
   open: (e: EventRow) => void;
 };
 const multi = (f: FormData, k: string) => f.getAll(k).map(String);
+function NewPassword() {
+  const [visible, setVisible] = useState(false);
+  return (
+    <>
+      <Field name="New password (12 characters minimum)">
+        <input
+          type={visible ? "text" : "password"}
+          name="password"
+          autoComplete="new-password"
+          autoCapitalize="none"
+          spellCheck={false}
+          minLength={12}
+          maxLength={128}
+          required
+        />
+      </Field>
+      <label>
+        <input
+          type="checkbox"
+          checked={visible}
+          onChange={(event) => setVisible(event.target.checked)}
+        />{" "}
+        Show password
+      </label>
+    </>
+  );
+}
+
 export default function Operations({ w, page, refresh, open }: Props) {
   const [params] = useState(() => new URLSearchParams(location.search));
   const [slot, setSlot] = useState(() => params.get("slot"));
@@ -733,19 +761,14 @@ export default function Operations({ w, page, refresh, open }: Props) {
                 )}
               </>
             )}
-            {(["Reset password", "Change password"].includes(modal) ||
-              (modal === "Account" && !id)) && (
-              <Field name="New password (12 characters minimum)">
-                <input
-                  type="password"
-                  name="password"
-                  autoComplete="new-password"
-                  minLength={12}
-                  maxLength={128}
-                  required
-                />
-              </Field>
+            {modal === "Change password" && (
+              <p>
+                Forgot your current password? While signed in, you can set a new
+                one here. For security, UEMS can’t display previous passwords.
+              </p>
             )}
+            {(["Reset password", "Change password"].includes(modal) ||
+              (modal === "Account" && !id)) && <NewPassword />}
             {modal === "Organization" && (
               <>
                 <Field name="Organization name">
