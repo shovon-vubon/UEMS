@@ -54,6 +54,7 @@ import { cacheAgenda, clearAgenda } from "./offline";
 import { eventsOnDay, eventTime, eventPhase } from "./calendar/dayEvents";
 import DailyMessage from "./calendar/DailyMessage";
 import "./style.css";
+import { brand } from "./brand";
 const Calendar = lazy(() => import("./Calendar")),
   Operations = lazy(() => import("./Operations")),
   EventForm = lazy(() => import("./EventForm"));
@@ -161,20 +162,28 @@ function Login() {
     }
   }
   return (
-    <main className="login">
+    <main className={brand.standalone ? "login org-login" : "login"}
+      style={{ "--green": brand.color } as React.CSSProperties}>
       <div className="login-theme">
         <ThemeSwitch />
       </div>
       <section className="signin">
         <form onSubmit={handleSubmit(login)}>
-          <Mark />
+          {brand.standalone ? (
+            <div className="org-identity">
+              <Mark />
+              <div><strong>{brand.name}</strong><small>Organizational calendar</small></div>
+            </div>
+          ) : <Mark />}
           <h1>Sign in</h1>
-          <p>Enter your 11 Inf Div HQ account details.</p>
+          <p>{brand.preview ? "Local preview. Sign-in is disabled until setup is complete." :
+            "Enter your " + brand.name + " account details."}</p>
           <Field name="Username">
             <input
               autoFocus
               required
               {...register("username", { required: true })}
+              disabled={brand.preview}
               autoComplete="username"
               placeholder="Your username"
               spellCheck={false}
@@ -184,6 +193,7 @@ function Login() {
             <span className="pass">
               <input
                 {...register("password", { required: true })}
+                disabled={brand.preview}
                 required
                 autoComplete="current-password"
                 type={show ? "text" : "password"}
@@ -204,7 +214,7 @@ function Login() {
             in on this device
           </label>
           {error && <p role="alert">{error}</p>}
-          <button className="primary" disabled={busy}>
+          <button className="primary" disabled={busy || brand.preview}>
             {busy ? "Signing in…" : "Sign in"} <ArrowRight size={18} />
           </button>
           <p className="assist">
@@ -480,7 +490,7 @@ function Shell({ id }: { id: string }) {
   return (
     <div
       className={"shell " + (side ? "side-open" : "")}
-      style={{ "--green": w?.org.color || "#174e3b" } as React.CSSProperties}
+      style={{ "--green": w?.org.color || brand.color } as React.CSSProperties}
     >
       {side && (
         <button
@@ -550,11 +560,11 @@ function Shell({ id }: { id: string }) {
               </button>
             ))}
         </nav>
-        <div className="developer-credit">
+        {brand.developer && <div className="developer-credit">
           <span>Dev By</span>{" "}
-          <strong>BA-12218 Capt Shovon</strong>{" "}
-          <span>5 Sig Bn.</span>
-        </div>
+          <strong>{brand.developer}</strong>{" "}
+          <span>{brand.unit}</span>
+        </div>}
         <button className="logout" onClick={() => void logout()}>
           <LogOut size={17} /> Sign out
         </button>
@@ -571,7 +581,7 @@ function Shell({ id }: { id: string }) {
             {side ? <PanelLeftClose /> : <Menu />}
           </button>
           <span>
-            {portal ? "Administration" : w?.org.name || "11 Inf Div HQ"}
+            {portal ? "Administration" : w?.org.name || brand.shortName}
           </span>
           <ThemeSwitch />
         </header>
@@ -844,7 +854,7 @@ function App() {
     return () => data.subscription.unsubscribe();
   }, []);
   return id === undefined ? (
-    <main className="loading">Opening 11 Inf Div HQ…</main>
+    <main className="loading">Opening {brand.name}…</main>
   ) : id ? (
     <Gate key={id} id={id} />
   ) : (

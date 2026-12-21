@@ -1,0 +1,11 @@
+{
+  "imports": {
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.120.0",
+    "docx": "npm:docx@9.16.2",
+    "pdfkit": "npm:pdfkit@0.21.0",
+    "pptxgenjs": "npm:pptxgenjs@4.0.0",
+    "jszip": "npm:jszip@3.10.1",
+    "web-push": "npm:web-push@3.6.7",
+    "zod": "npm:zod@4.6.7"
+  }
+}

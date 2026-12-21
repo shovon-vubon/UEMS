@@ -136,6 +136,42 @@ article small {
   display: grid;
   grid-template-columns: 1fr 1fr;
 }
+.login.org-login {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+  place-items: center;
+  padding: 55px 16px;
+}
+.org-login .login-theme {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+}
+.org-login .signin {
+  width: min(100%, 438px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 10px 32px #1534270a;
+  padding: clamp(18px, 5vw, 36px);
+}
+.org-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.org-login .org-identity .mark {
+  display: grid;
+  border-radius: 11px;
+  flex-shrink: 0;
+}
+.org-identity strong { font-size: 20px; overflow-wrap: anywhere; }
+.org-identity small { display: block; color: var(--muted); }
+.org-login .signin h1 { margin: 18px 0 0; font-size: 25px; }
+.org-login .signin p { margin: 6px 0 16px; }
+.org-login .signin .assist { margin-bottom: 0; }
 .cover {
   background: #173f32;
   color: #f4f8ef;

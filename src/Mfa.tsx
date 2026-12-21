@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { db } from "./data";
+import { brand } from "./brand";
 import { Field } from "./common";
 export default function Mfa({
   challenge = false,
@@ -25,7 +26,7 @@ export default function Mfa({
   async function enroll() {
     const { data, error } = await db.auth.mfa.enroll({
       factorType: "totp",
-      friendlyName: "11 Inf Div HQ " + new Date().toISOString(),
+      friendlyName: brand.shortName + " " + new Date().toISOString(),
     });
     if (error) return err(error.message);
     setId(data.id);

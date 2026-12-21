@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "organization": "node scripts/organization.mjs",
     "dev": "node scripts/dev.mjs",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && node scripts/build.mjs",

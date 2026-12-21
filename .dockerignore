@@ -1,4 +1,6 @@
 uems-release-local
+.uems-releases
+.uems-private
 .git
 .env
 .env.*

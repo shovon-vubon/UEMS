@@ -52,7 +52,11 @@ export async function downloadBrief(
         .join(" – ")
     : "";
   const opening = deck.addSlide();
-  opening.addImage({ path: cover, x: 0, y: 0, w: 13.333, h: 7.5 });
+  if (cover === leftEmblem) {
+    opening.addImage({ path: cover, x: 5.17, y: 1.15, w: 3, h: 3 });
+  } else {
+    opening.addImage({ path: cover, x: 0, y: 0, w: 13.333, h: 7.5 });
+  }
   opening.addText(title, {
     x: 0,
     y: 5.42,

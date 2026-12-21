@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 internal fun widgetConnection(origin: String, token: String? = null, setup: Boolean = false, register: Boolean = false): HttpURLConnection {
     val trustedOrigin = secureOrigin(origin, BuildConfig.DEBUG)
-    val widgetUrl = if (trustedOrigin in setOf("https://uems-production-3d598.web.app","https://uems-production-3d598.firebaseapp.com")) "https://mkfihroejvfigzahtqtj.supabase.co/functions/v1/api/widget" else trustedOrigin+"/api/widget"
+    val widgetUrl = if (trustedOrigin in hostedOrigins) hostedBackend+"/functions/v1/api/widget" else trustedOrigin+"/api/widget"
     val endpoint = if (register) widgetUrl.removeSuffix("api/widget") + "widget-refresh/register"
                    else widgetUrl + if (setup) "/setup" else ""
     val connection = URL(endpoint).openConnection() as HttpURLConnection
@@ -14,7 +14,7 @@ internal fun widgetConnection(origin: String, token: String? = null, setup: Bool
         connection.requestMethod="POST"; connection.instanceFollowRedirects=false; connection.doOutput=true
         connection.connectTimeout=5000; connection.readTimeout=5000
         connection.setRequestProperty("Content-Type","application/json")
-        if(widgetUrl.startsWith("https://mkfihroejvfigzahtqtj.supabase.co/")) {
+        if(trustedOrigin in hostedOrigins) {
             val discovery=URL(trustedOrigin+"/uems-gateway.json").openConnection() as HttpURLConnection
             try {
                 discovery.instanceFollowRedirects=false

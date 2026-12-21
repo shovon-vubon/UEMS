@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { db, rows } from "./data";
+import { brand } from "./brand";
 
 const installer = "uems-widget-2.2.apk";
 
@@ -16,7 +17,7 @@ export default function CalendarWidget() {
     try {
       const ticket = await rows<string>(db.rpc("begin_widget_setup"));
       const intent =
-        "intent://setup#Intent;scheme=uems-widget;package=org.uems.agenda;S.origin=" +
+        "intent://setup#Intent;scheme=uems-widget;package=" + brand.androidPackage + ";S.origin=" +
         encodeURIComponent(location.origin) +
         ";S.ticket=" +
         encodeURIComponent(ticket) +

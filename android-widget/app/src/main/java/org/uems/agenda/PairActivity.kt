@@ -66,7 +66,7 @@ class PairActivity: Activity() {
         val provider = ComponentName(this, AgendaReceiver::class.java)
         val requested = manager.isRequestPinAppWidgetSupported && manager.requestPinAppWidget(provider, null, null)
         status.text = if (requested) "Confirm placement on your home screen."
-                      else "Touch and hold your home screen, choose Widgets, then 11 Inf Div HQ."
+                      else "Touch and hold your home screen, choose Widgets, then " + getString(R.string.app_name) + "."
     }
 
     private fun setupFromWorkspace() {

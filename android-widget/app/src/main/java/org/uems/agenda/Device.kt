@@ -17,7 +17,9 @@ internal fun secureOrigin(input: String, usbDebug: Boolean = false): String {
     require(uri.scheme == "https" && uri.host != null && uri.userInfo == null)
     require(uri.path.isNullOrEmpty() || uri.path == "/")
     require(uri.query == null && uri.fragment == null)
-    return "https://" + uri.rawAuthority
+    val origin = "https://" + uri.rawAuthority
+    require(!restrictWorkspace || origin in hostedOrigins)
+    return origin
 }
 
 internal class Device(private val context: Context) {

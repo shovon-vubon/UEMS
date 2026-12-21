@@ -7,7 +7,7 @@ android {
     namespace = "org.uems.agenda"
     compileSdk = 35
     defaultConfig {
-        applicationId = "org.uems.agenda"
+        applicationId = providers.gradleProperty("uemsPackage").getOrElse("org.uems.agenda")
         minSdk = 26
         targetSdk = 35
         versionCode = 5

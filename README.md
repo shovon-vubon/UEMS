@@ -2,6 +2,10 @@
 
 UEMS is a shared organizational calendar backed by PostgreSQL and Supabase Auth. It supports individual usernames, colour-coded branches, audience restrictions, five calendar views, task deadlines, Web Push reminders, acknowledgements, reports and audit history. The browser opens at an agenda. A separate worker processes reminders while users are signed out.
 
+## Independent installations
+
+See [the 5 Sig Bn deployment guide](docs/ORGANIZATION_DEPLOYMENT.md) for an isolated website, PWA and Android widget. Run `npm run organization -- preview 5-sig-bn` to produce a disconnected local preview. Standard builds retain the original organization's configuration.
+
 ## Start locally
 
 Use Node 24, npm, Docker Desktop or Engine with Linux containers, and the Supabase CLI. From this directory:

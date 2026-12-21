@@ -20,7 +20,7 @@ class RegisterAgenda(context: Context, params: WorkerParameters) : Worker(contex
     override fun doWork(): Result {
         return try {
             val (origin, code) = Device(applicationContext).read() ?: return Result.success()
-            if (origin !in setOf("https://uems-production-3d598.web.app", "https://uems-production-3d598.firebaseapp.com"))
+            if (origin !in hostedOrigins)
                 return Result.success()
             val address = Tasks.await(FirebaseMessaging.getInstance().token, 20, TimeUnit.SECONDS)
             val conn = widgetConnection(origin, code, register = true)

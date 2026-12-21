@@ -1,5 +1,7 @@
 # The production worktree has its own Git index and private settings.
 /uems-release-local/
+/.uems-releases/
+/.uems-private/
 node_modules/
 dist/
 .env
