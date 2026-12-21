@@ -78,9 +78,96 @@ beforeAll(async () => {
   const before = await snapshot();
   for (const f of migrations.filter((f) => f >= staff))
     await pg.exec(await readFile("supabase/migrations/" + f, "utf8"));
-  expect(await snapshot()).toEqual(before);
+  // The two fixture organizations each receive an audited cancellation policy change.
+  const after = await snapshot();
+  expect(await query("select id from organizations where cancelled_days=90 and event_months=12")).toHaveLength(2);
+  const updates = await query(
+    "select org from audit_logs where entity='organizations' and action='UPDATE'",
+  );
+  expect(updates.map((row) => row.org).sort()).toEqual([org, other].sort());
+  expect(after).toEqual(before.map((result) =>
+    result[0]?.audit_rows === undefined ? result : [{ audit_rows: Number(result[0].audit_rows) + updates.length }],
+  ));
 });
 afterAll(() => pg.close());
+it("calculates the review anniversary in local time, including leap day and DST", async () => {
+  const [row] = await query(`select
+    internal.review_date('2024-02-29 15:00+06','Asia/Dhaka',12)='2025-02-28 15:00+06' as leap,
+    internal.review_date('2026-02-20 09:00-05','America/New_York',1)='2026-03-20 09:00-04' as dst`);
+  expect(row).toEqual({ leap: true, dst: true });
+});
+it("restricts the review period to a version-checked organization admin setting", async () => {
+  const change = (version, months) => query(
+    "select edit_organization($1,$2,jsonb_build_object('event_months',$3::int))",
+    [org, version, months],
+  );
+  await user(admin);
+  const [{version}] = await query("select version from organizations where id=$1",[org]);
+  await user(editor);
+  await expect(change(version, 6)).rejects.toThrow();
+  await user(admin);
+  await expect(change(version, 13)).rejects.toThrow();
+  await change(version, 6);
+  await expect(change(version, 12)).rejects.toThrow(/changed/);
+  await change(version + 1, 12);
+  await pg.exec("reset role");
+});
+it("only purges an exported, approved, unchanged and unlinked occurrence", async () => {
+  const [old, recent, changed, linked, hidden] = Array.from({ length: 5 }, () => crypto.randomUUID());
+  await user(admin);
+  for (const id of [old, recent, changed, linked, hidden]) {
+    if (id === hidden) await user(editor);
+    await query(
+      `insert into events(id,org,branch,title,starts,ends,visibility,reminders)
+       values($1,$2,$3,'Fictional review',now()-interval '14 months',
+         now()-make_interval(months=>$4),$5,'{}')`,
+      [id, org, branch, id === recent ? 11 : 13, id === hidden ? "Private" : "Organization"],
+    );
+  }
+  const archive = () => query("select id from event_archive where id=any($1::uuid[])", [[old, hidden]]);
+  const download = (id) => query("select export_past_event($1,1)", [id]);
+  const approve = (id) => query("select approve_event_deletion($1,1)", [id]);
+  const clean = async () => {
+    await pg.exec("reset role; set role service_role; select clean_retained_data()");
+    await user(admin);
+  };
+  for (const actor of [editor, outsider]) {
+    await user(actor);
+    expect(await archive()).toEqual([]);
+    await expect(download(old)).rejects.toThrow();
+    await expect(approve(old)).rejects.toThrow();
+  }
+  await user(admin);
+  expect(await archive()).toEqual([{ id: old }]);
+  await expect(download(hidden)).rejects.toThrow();
+  await expect(approve(old)).rejects.toThrow(/Export/);
+  await expect(query("select clean_retained_data()")).rejects.toThrow();
+  await expect(query("update event_retention_reviews set approved_at=now()")).rejects.toThrow();
+  await download(old);
+  await pg.exec("reset role");
+  await query("update event_retention_reviews set exported_at=now()-interval '25 hours' where event_id=$1", [old]);
+  await user(admin);
+  await expect(approve(old)).rejects.toThrow(/Export/);
+  await download(recent);
+  await expect(approve(recent)).rejects.toThrow(/eligible/);
+  for (const id of [old, changed, linked]) await download(id);
+  await clean();
+  expect(await archive()).toHaveLength(1);
+  for (const id of [old, changed, linked]) await approve(id);
+  await pg.exec("reset role");
+  await query("update events set title='Revised' where id=$1", [changed]);
+  await query("insert into tasks(org,branch,title,due,event_id,creator) values($1,$2,'Hold',now(),$3,$4)", [org,branch,linked,admin]);
+  await clean();
+  expect(await archive()).toHaveLength(0);
+  expect(await query("select action from audit_logs where record_id=$1 and action='DELETE' and actor=$2", [old, admin])).toHaveLength(1);
+  expect(await query("select event_id from event_retention_reviews where event_id=$1", [old])).toHaveLength(0);
+  expect(await query("select id from events where id=any($1::uuid[])", [[changed, linked, recent]])).toHaveLength(3);
+  await expect(approve(changed)).rejects.toThrow();
+  await expect(approve(linked)).rejects.toThrow(/linked task/);
+  await pg.exec("reset role");
+  await query("delete from tasks where event_id=$1", [linked]);
+  await query("delete from events where id=any($1::uuid[])", [[changed, linked, recent, hidden]]);
+});
 it("redeems widget setup once and preserves the current widget until redemption", async () => {
   await user(editor);
   const [{ token }] = await query("select pair_widget() as token");

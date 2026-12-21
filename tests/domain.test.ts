@@ -1,5 +1,13 @@
 import { it, expect } from "vitest";
 import { DateTime } from "luxon";
+import { eventPhase } from "../src/calendar/dayEvents";
+it("uses an exclusive end across midnight for calendar highlighting", () => {
+  const event = { starts: "2026-12-20T23:30:00+06:00", ends: "2026-12-21T01:00:00+06:00" };
+  expect(eventPhase(event, Date.parse(event.starts) - 1)).toBe("upcoming");
+  expect(eventPhase(event, Date.parse(event.starts))).toBe("ongoing");
+  expect(eventPhase(event, Date.parse(event.ends) - 1)).toBe("ongoing");
+  expect(eventPhase(event, Date.parse(event.ends))).toBe("past");
+});
 import { utc, local, csvCell, taskStatus, type Task } from "../src/data";
 it("round trips Dhaka midnight across the UTC day boundary", () => {
   const value = utc("2026-12-08T00:05", "Asia/Dhaka")!;

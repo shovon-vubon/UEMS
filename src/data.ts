@@ -48,6 +48,8 @@ export type Org = {
   logo: string;
   default_reminders: number[];
   retention_days: number;
+  event_months: number;
+  cancelled_days: number;
   offline_minutes: number;
   default_visibility: string;
 };

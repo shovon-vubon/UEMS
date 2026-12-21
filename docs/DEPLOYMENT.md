@@ -49,4 +49,8 @@ Before recovery, stop the application API and reminder worker. Restore roles, sc
 
 ## Migration and cutover order
 
+For event retention, apply `202612210001_event_retention.sql` before publishing the matching client. Pause retention and take a restorable backup first. Review affected organizations with a 365-day cancellation policy. Their policy changes to 90 days, so the next cleanup may immediately purge earlier cancellations. The migration itself deletes no events. Verify the aggregate counts and visibility signatures in the fictional fixture. Expect one organization update audit row per changed policy.
+
+Check that the daily job calls `public.clean_retained_data()`. Use a fictional organization to verify an unapproved past event survives and an approved exported occurrence is removed on the next run. Keep the worker's service role private. Resume scheduled retention only after checking the cancellation policies and archive access.
+
 Apply all migrations and confirm PostgREST resolves the new authenticated inbox RPCs before deploying the matching frontend and worker. Smoke-test a protected read and a controlled reminder. Keep the account service private behind Caddy. Shared rate limiting is required for multiple API replicas. See [the readiness review](READINESS_REVIEW.md) for device and recovery gates.

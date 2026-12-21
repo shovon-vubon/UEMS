@@ -51,7 +51,7 @@ import {
 import { Mark, Field, Modal, ThemeSwitch } from "./common";
 import Mfa from "./Mfa";
 import { cacheAgenda, clearAgenda } from "./offline";
-import { eventsOnDay, eventTime } from "./calendar/dayEvents";
+import { eventsOnDay, eventTime, eventPhase } from "./calendar/dayEvents";
 import DailyMessage from "./calendar/DailyMessage";
 import "./style.css";
 const Calendar = lazy(() => import("./Calendar")),
@@ -409,8 +409,37 @@ function Shell({ id }: { id: string }) {
       "Forecast Events",
     ].includes(view);
   const portal = adminPages.includes(view);
+  const [showPast, setShowPast] = useState(true);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!cal || !w) return;
+    let timer: number;
+    const tick = () => {
+      window.clearTimeout(timer);
+      const time = Date.now();
+      setNow(time);
+      // Wake at the next visible start or end instead of repainting every minute.
+      let next = Infinity;
+      for (const event of w.events) {
+        if (event.archived || event.status === "Cancelled") continue;
+        const start = Date.parse(event.starts);
+        const end = Date.parse(event.ends);
+        if (start > time) next = Math.min(next, start);
+        else if (end > time) next = Math.min(next, end);
+      }
+      if (Number.isFinite(next))
+        timer = window.setTimeout(tick, Math.min(next - time, 2147483647));
+    };
+    tick();
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [cal, w]);
   const selectedEvents = w && selectedSlot
     ? eventsOnDay(w.events, selectedSlot, w.org.timezone)
+        .filter((e) => showPast || eventPhase(e, now) !== "past")
     : [];
   const unread = w?.unread ?? 0;
   const swipeStart = useRef<{ id: number; x: number; y: number } | null>(null);
@@ -567,6 +596,9 @@ function Shell({ id }: { id: string }) {
             {w ? (
               cal ? (
                 <Calendar
+                  now={now}
+                  showPast={showPast}
+                  setShowPast={setShowPast}
                   key={view + route.search}
                   w={w}
                   day={day}
@@ -607,6 +639,7 @@ function Shell({ id }: { id: string }) {
                 <section className="day-events" aria-label="Events on this date">
                   {selectedEvents.map((event) => (
                     <button
+                      className={"phase-" + eventPhase(event, now)}
                       key={event.id}
                       onClick={() => {
                         setSelectedSlot(null);

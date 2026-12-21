@@ -5,6 +5,7 @@ import Sessions from "./Sessions";
 import CalendarWidget from "./CalendarWidget";
 import InstallApp from "./InstallApp";
 import Organizations from "./Organizations";
+import EventArchive from "./admin/EventArchive";
 import Report from "./Report";
 import { Field, Modal, Empty } from "./common";
 import {
@@ -203,6 +204,8 @@ export default function Operations({ w, page, refresh, open }: Props) {
               default_visibility: v("def_visibility"),
               offline_minutes: Number(v("offline_minutes")),
               retention_days: Number(v("retention")),
+              event_months: Number(v("event_months")),
+              cancelled_days: Number(v("cancelled_days")),
               default_reminders: multi(f, "reminders").map(Number),
             },
           }),
@@ -450,6 +453,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
               </button>
             </article>
           )}
+          {admin(w.me) && <EventArchive org={w.org} />}
         </>
       )}
       {page === "Settings" && (
@@ -805,6 +809,14 @@ export default function Operations({ w, page, refresh, open }: Props) {
                     max="1440"
                     defaultValue={w.org.offline_minutes}
                   />
+                </Field>
+                <Field name="Months before event deletion review (1–12)">
+                  <input type="number" min="1" max="12" name="event_months"
+                    required defaultValue={w.org.event_months} />
+                </Field>
+                <Field name="Automatically delete cancelled events after (days)">
+                  <input type="number" min="7" name="cancelled_days"
+                    required defaultValue={w.org.cancelled_days} />
                 </Field>
                 <Field name="Notification retention (days)">
                   <input

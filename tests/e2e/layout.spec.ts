@@ -32,6 +32,11 @@ test("viewport fits calendar, editing, settings and reports", async ({
   await expect(page.locator(".staff-shortcuts")).toBeVisible();
   await expect(page.locator(".page-title")).toHaveCount(0);
   await expect(page.locator(".calendar-toolbar button")).toHaveCount(2);
+  const past = page.getByRole("checkbox", { name: "Show past events" });
+  await expect(past).toBeChecked();
+  await past.uncheck();
+  await expect(page.locator(".fc .phase-past")).toHaveCount(0);
+  await past.check();
   await expect(page.locator(".date-controls b")).toHaveCount(0);
   const current = page.locator('.mobile-nav [aria-current="page"]');
   await expect(current).toHaveText(["Calendar"]);
@@ -128,6 +133,15 @@ test("viewport fits calendar, editing, settings and reports", async ({
   await page.goto("/reports");
   await expect(page.locator("table")).toBeVisible();
   await inspect("reports");
+  await page.goto("/admin/organization");
+  const archive = page.getByRole("region", { name: "Event archive" });
+  await expect(archive).toBeVisible({ timeout: 15000 });
+  await expect(archive.getByText("Loading archive…")).toHaveCount(0);
+  await expect(archive.getByRole("alert")).toHaveCount(0);
+  await archive.getByLabel("Due for review only").check();
+  await page.getByRole("button", { name: "Organization settings" }).click();
+  await expect(page.getByLabel(/Months before event deletion review/)).toHaveValue("12");
+  await page.keyboard.press("Escape");
   expect(errors).toEqual([]);
 });
 

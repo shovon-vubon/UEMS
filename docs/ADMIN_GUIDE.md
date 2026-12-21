@@ -4,7 +4,16 @@ Provision the first administrator with the operator-only npm provisioning comman
 
 Organization settings controls identity, logo URL, theme colour, timezone, default reminder offsets, offline lifetime and notification retention. A zero offline lifetime disables cached agendas. Use a logo from an approved host. In Reports choose a date range and report type. The acknowledgement report shows the intended recipient, delivery state, attempt count and acknowledgement. Push-service acceptance establishes submission only. Check Audit Logs for operations and report exports. Audit entries contain identifiers and actions.
 
-The worker periodically enforces retention. The organization columns cancelled_days, task_days, device_days and audit_days are available to administrators via the RLS-protected settings API. Linked tasks preserve their referenced event until eligible for removal. Use database backups to recover expired records. See DEPLOYMENT.md for backup and restore.
+### Event archive and deletion
+
+Open **Administration → Organization → Event archive**. The archive lists past events you can access, oldest first. It includes manually removed occurrences. Other people's private events remain private. An event stays on its original date unless removed or cancelled.
+
+1. Select **Due for review only**. By default, an occurrence becomes eligible 12 calendar months after its end time in the organization's timezone. Organization settings allows 1–12 months.
+2. Choose **Export JSON**. Save the current event in approved private storage and verify the file. It contains the event details and identifiers, and excludes revision history, notifications and other occurrences. Keep exports out of Git and logs.
+3. Choose **Approve deletion** and confirm. The same administrator must export that version within 24 hours before approving. Refreshing the page requires another download. Without approval, the event stays available.
+4. The daily cleanup removes approved occurrences, their revisions, audience links and notifications. Linked tasks block removal. Edits require a fresh export and approval. The worker checks eligibility, the approver's current access and the event version again. Audit logs retain identifiers and actions under their own retention policy.
+
+Cancelled events follow the separate automatic cleanup period, measured from their last update. Migration 202612210001 changes the previous 365-day setting to 90 days and preserves other values. Check older cancellations and backups before enabling the worker. Administrators can change this period in Organization settings. Task, device and audit retention remain separate. See DEPLOYMENT.md for backup and restore.
 
 Verify notifications on an actual device by installing the PWA, enrolling push in Settings and selecting Test notification. Background the application, observe the generic message, open it, acknowledge and check Reports. Repeat after permission denial, device revocation, event cancellation and rescheduling. Record browser, OS, timestamps, power-saving and silent-mode settings.
 

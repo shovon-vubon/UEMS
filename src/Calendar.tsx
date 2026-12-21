@@ -9,8 +9,11 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { DateTime } from "luxon";
 import { changeEvent, editable, type Workspace, type EventRow } from "./data";
 import { Empty } from "./common";
-import { eventsOnDay } from "./calendar/dayEvents";
+import { eventsOnDay, eventPhase } from "./calendar/dayEvents";
 export default function Calendar({
+  now,
+  showPast,
+  setShowPast,
   w,
   day,
   setDay,
@@ -19,6 +22,9 @@ export default function Calendar({
   open,
   refresh,
 }: {
+  now: number;
+  showPast: boolean;
+  setShowPast: (show: boolean) => void;
   w: Workspace;
   day: string;
   setDay: (s: string) => void;
@@ -43,7 +49,7 @@ export default function Calendar({
         !e.archived &&
         e.status !== "Cancelled" &&
         (page !== "Forecast Events" || e.status === "Forecast") &&
-        (page !== "Upcoming Events" || Date.parse(e.ends) > Date.now()),
+        ((showPast && page !== "Upcoming Events") || eventPhase(e, now) !== "past"),
     );
   function shift(by: number) {
     setDay(
@@ -145,6 +151,13 @@ export default function Calendar({
           </select>
         </div>
       </div>
+      {page !== "Upcoming Events" && (
+        <label className="past-filter">
+          <input type="checkbox" checked={showPast}
+            onChange={(e) => setShowPast(e.target.checked)} />
+          Show past events
+        </label>
+      )}
       {message && <p role="alert">{message}</p>}
       {agenda ? (
         <section className="agenda">
@@ -159,7 +172,7 @@ export default function Calendar({
                 .map((e) => (
                   <button
                     className={
-                      "agenda-row " +
+                      "agenda-row phase-" + eventPhase(e, now) + " " +
                       (e.status === "Forecast" ? "forecast" : "")
                     }
                     key={e.id}
@@ -227,7 +240,10 @@ export default function Calendar({
               allDay: e.all_day,
               color: w.branches.find((b) => b.id === e.branch)?.color,
               editable: editable(w, e),
-              classNames: e.status === "Forecast" ? ["forecast"] : [],
+              classNames: [
+                "phase-" + eventPhase(e, now),
+                ...(e.status === "Forecast" ? ["forecast"] : []),
+              ],
             })),
             ...(tasks
               ? filteredTasks.map((t) => ({

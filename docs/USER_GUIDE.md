@@ -4,7 +4,9 @@ Sign in with the username issued by your administrator. Select **Keep me signed 
 
 The agenda opens with upcoming meetings and task deadlines. Open Calendar for month, week, three-day, day and agenda views. Use Today, the arrows or the date picker to navigate. Filters let you select branches, status and priority. Branch choices persist on your device.
 
-Select **New event**, enter a title, branch and local start and end. Choose the audience carefully. Select Important or Urgent to display priority. Under reminder and repeat settings, select one or more lead times. Hold Ctrl or Command for multiple selections on a desktop. A finite daily or weekly series creates separate occurrences. Edit an occurrence to reschedule or cancel it. Open an event to set a personal reminder. The archive filter exposes records available to restore.
+Select **New event**, enter a title, branch and local start and end. Choose the audience carefully. Select Important or Urgent to display priority. Under reminder and repeat settings, select one or more lead times. Hold Ctrl or Command for multiple selections on a desktop. A finite daily or weekly series creates separate occurrences. Edit an occurrence to reschedule or cancel it. Open an event to set a personal reminder.
+
+Ongoing events have a highlighted border. Past events fade after their end time and stay on their original dates. Clear **Show past events** to hide them from the calendar, agenda and date details. Select it again to see them. This display choice does not change attendance, completion or reminder settings. Upcoming Events always excludes past events.
 
 Open Tasks to see deadlines and assignments. Editors and administrators can assign tasks to a person or branch. Choose Complete on an assigned task. Open Notifications to acknowledge an alert. Settings contains notification permission, a test button, theme, password and authenticator controls.
 

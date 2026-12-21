@@ -448,6 +448,35 @@ article small {
   font-size: 12px;
   font-style: normal;
 }
+.archive-entry {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.archive-entry p {
+  margin: 4px 0;
+}
+.archive-entry > div:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.past-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+.phase-past:not(:hover, :focus-visible) {
+  opacity: 0.72;
+  filter: saturate(0.45);
+}
+.phase-ongoing {
+  box-shadow: inset 4px 0 var(--green);
+  outline: 2px solid var(--green);
+  outline-offset: -2px;
+}
 .forecast {
   border: 1px dashed #a6781f !important;
 }
