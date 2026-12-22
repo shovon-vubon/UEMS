@@ -1029,3 +1029,19 @@ it("rehearses the emergency reversal without changing historical records or audi
     await pg.exec("rollback");
   }
 });
+
+it("restricts daily formats to the organization admin and validates placeholders", async () => {
+  await user(admin);
+  const [o] = await query("select version from organizations where id=$1", [org]);
+  const save = (patch) => query("select edit_organization($1,$2,$3)", [org, o.version, JSON.stringify(patch)]);
+  const format = {daily_format: "Brief {date}\n{events}", daily_event_format: "{number}. {title}"};
+  for (const actor of [viewer, outsider]) {
+    await user(actor);
+    await expect(save(format)).rejects.toThrow(/unavailable/);
+  }
+  await user(admin);
+  await expect(save({daily_format: "{events}{events}"})).rejects.toThrow(/check constraint/);
+  await expect(save({daily_event_format: "{time}"})).rejects.toThrow(/check constraint/);
+  await save(format);
+  expect(await query("select daily_format,daily_event_format from organizations where id=$1", [org])).toEqual([format]);
+});

@@ -790,7 +790,7 @@ function Shell({ id }: { id: string }) {
         <DailyMessage
           day={day}
           zone={w.org.timezone}
-          org={w.me.org}
+          org={w.org}
           close={() => setReportOpen(false)}
         />
       )}

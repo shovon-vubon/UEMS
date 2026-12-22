@@ -1,3 +1,5 @@
+import type { Org } from "../data";
+import { formatEvent, formatMessage } from "./messageFormat";
 import { useEffect, useRef, useState } from "react";
 import { DateTime } from "luxon";
 import { Field, Modal } from "../common";
@@ -11,7 +13,7 @@ export default function DailyMessage({
 }: {
   day: string;
   zone: string;
-  org: string;
+  org: Org;
   close: () => void;
 }) {
   const [date, setDate] = useState(day);
@@ -34,7 +36,7 @@ export default function DailyMessage({
           db
             .from("events")
             .select("title,starts,ends,all_day,description,status")
-            .eq("org", org)
+            .eq("org", org.id)
             .eq("archived", false)
             .lt("starts", end.toUTC().toISO()!)
             .gt("ends", start.toUTC().toISO()!)
@@ -58,23 +60,23 @@ export default function DailyMessage({
             ? " [" + event.status + "]"
             : "";
           lines.push(
-            time +
-              ": " +
-              event.title +
-              state +
-              (details ? " (" + details + ")" : ""),
+            formatEvent(org.daily_event_format, {
+              time,
+              title: event.title,
+              status: state,
+              details: details ? " (" + details + ")" : "",
+              number: String(lines.length + 1),
+            }),
           );
         }
         if (events.length < pageSize) break;
       }
       setDraft(
-        [
-          "Sir,",
-          "Assalamu Alaikum.",
-          "Cmt of GOC on " + start.toFormat("dd LLL yyyy (cccc)"),
-          ...(lines.length ? lines : ["No events scheduled."]),
-          "For your kind info pl.\nRegards",
-        ].join("\n\n"),
+        formatMessage(
+          org.daily_format,
+          start.toFormat("dd LLL yyyy (cccc)"),
+          lines,
+        ),
       );
       setStatus("");
     }
@@ -83,7 +85,7 @@ export default function DailyMessage({
         setStatus("Could not load events for this date.");
     });
     return () => controller.abort();
-  }, [date, zone, org, attempt]);
+  }, [date, zone, org.id, org.daily_format, org.daily_event_format, attempt]);
 
   async function copy() {
     if (!draft) return;

@@ -1,3 +1,4 @@
+import MessageSettings from "./admin/MessageSettings";
 import Dashboard from "./Dashboard";
 import { useEffect, useState, useRef, type FormEvent } from "react";
 import { DateTime } from "luxon";
@@ -190,6 +191,10 @@ export default function Operations({ w, page, refresh, open }: Props) {
         return;
       }
       if (modal === "Organization") {
+        if (v("daily_format").split("{events}").length !== 2)
+          throw Error("Daily message format must include {events} exactly once.");
+        if (!v("daily_event_format").includes("{title}"))
+          throw Error("Event line format must include {title}.");
         if (!DateTime.now().setZone(v("zone")).isValid)
           throw Error("Enter a valid IANA timezone.");
         return rows(
@@ -204,6 +209,8 @@ export default function Operations({ w, page, refresh, open }: Props) {
               default_visibility: v("def_visibility"),
               offline_minutes: Number(v("offline_minutes")),
               retention_days: Number(v("retention")),
+              daily_format: v("daily_format").replace(/\r\n/g, "\n"),
+              daily_event_format: v("daily_event_format").replace(/\r\n/g, "\n"),
               event_months: Number(v("event_months")),
               cancelled_days: Number(v("cancelled_days")),
               default_reminders: multi(f, "reminders").map(Number),
@@ -791,6 +798,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
                     defaultValue={w.org.logo || ""}
                   />
                 </Field>
+                <MessageSettings org={w.org} />
                 <Field name="Default event visibility">
                   <select
                     name="def_visibility"
