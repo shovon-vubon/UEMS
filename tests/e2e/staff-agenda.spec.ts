@@ -14,12 +14,11 @@ test("staff select viewers, retain restrictions, change reminders and remove an 
     .getByLabel("Password", { exact: true })
     .fill(process.env.DEMO_PASSWORD!);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  const plus = page.getByRole("button", { name: "Create", exact: true });
+  const plus = page.getByRole("button", { name: "Add event", exact: true });
   await plus.press("Enter");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await plus.click();
-  await page.getByRole("button", { name: "Create Event" }).click();
   const dialog = page.getByRole("dialog");
   const save = dialog.getByRole("button", { name: "Save", exact: true });
   const title = "Selected staff " + Date.now();

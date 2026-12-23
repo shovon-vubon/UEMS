@@ -19,8 +19,7 @@ test("recurring appointment persists and synchronization reads stay scoped to th
     .getByLabel("Password", { exact: true })
     .fill(process.env.DEMO_PASSWORD!);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.getByRole("button", { name: "Create", exact: true }).click();
-  await page.getByRole("button", { name: "Create Event", exact: true }).click();
+  await page.getByRole("button", { name: "Add event" }).click();
   const title = "Fictional monthly appointment " + Date.now().toString(36);
   await page.getByLabel("Event title").fill(title);
   await page.getByLabel("Enable reminder").uncheck();

@@ -1,6 +1,7 @@
+import { Notes } from "./Notes";
 import "./InstallApp";
 import { BrowserRouter, useLocation, useNavigate } from "react-router";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import {
   Component,
@@ -22,6 +23,7 @@ import {
   LayoutDashboard,
   ListTodo,
   Bell,
+  NotebookPen,
   MessageSquareText,
   Network,
   ChartNoAxesColumn,
@@ -30,7 +32,6 @@ import {
   Settings,
   PanelLeftClose,
   Menu,
-  Plus,
   LogOut,
   Eye,
   EyeOff,
@@ -48,7 +49,7 @@ import {
   type Workspace,
   type EventRow,
 } from "./data";
-import { Mark, Field, Modal, ThemeSwitch } from "./common";
+import { AddButton, Mark, Field, Modal, ThemeSwitch } from "./common";
 import Mfa from "./Mfa";
 import { cacheAgenda, clearAgenda } from "./offline";
 import { eventsOnDay, eventTime, eventPhase } from "./calendar/dayEvents";
@@ -79,6 +80,7 @@ const menus = [
   ["Forecast Events", CalendarRange],
   ["Tasks", ListTodo],
   ["Notifications", Bell],
+  ["Notes", NotebookPen],
   ["Branches", Network],
   ["Reports", ChartNoAxesColumn],
   ["User Management", Users],
@@ -162,8 +164,10 @@ function Login() {
     }
   }
   return (
-    <main className={brand.standalone ? "login org-login" : "login"}
-      style={{ "--green": brand.color } as React.CSSProperties}>
+    <main
+      className={brand.standalone ? "login org-login" : "login"}
+      style={{ "--green": brand.color } as React.CSSProperties}
+    >
       <div className="login-theme">
         <ThemeSwitch />
       </div>
@@ -172,12 +176,20 @@ function Login() {
           {brand.standalone ? (
             <div className="org-identity">
               <Mark />
-              <div><strong>{brand.name}</strong><small>Organizational calendar</small></div>
+              <div>
+                <strong>{brand.name}</strong>
+                <small>Organizational calendar</small>
+              </div>
             </div>
-          ) : <Mark />}
+          ) : (
+            <Mark />
+          )}
           <h1>Sign in</h1>
-          <p>{brand.preview ? "Local preview. Sign-in is disabled until setup is complete." :
-            "Enter your " + brand.name + " account details."}</p>
+          <p>
+            {brand.preview
+              ? "Local preview. Sign-in is disabled until setup is complete."
+              : "Enter your " + brand.name + " account details."}
+          </p>
           <Field name="Username">
             <input
               autoFocus
@@ -279,6 +291,7 @@ function Shell({ id }: { id: string }) {
       if (pending && n === seq.current) data = await fetchWorkspace();
       if (n === seq.current) {
         setW(data);
+        void queries.invalidateQueries({ queryKey: ["unread", id] });
         setOpen((previous) =>
           previous &&
           previous !== "new" &&
@@ -447,11 +460,17 @@ function Shell({ id }: { id: string }) {
       document.removeEventListener("visibilitychange", tick);
     };
   }, [cal, w]);
-  const selectedEvents = w && selectedSlot
-    ? eventsOnDay(w.events, selectedSlot, w.org.timezone)
-        .filter((e) => showPast || eventPhase(e, now) !== "past")
-    : [];
-  const unread = w?.unread ?? 0;
+  const selectedEvents =
+    w && selectedSlot
+      ? eventsOnDay(w.events, selectedSlot, w.org.timezone).filter(
+          (e) => showPast || eventPhase(e, now) !== "past",
+        )
+      : [];
+  const { data: unread = 0 } = useQuery<number>({
+    queryKey: ["unread", id],
+    queryFn: async () => Number(await rows(db.rpc("event_unread"))),
+    enabled: !!w,
+  });
   const swipeStart = useRef<{ id: number; x: number; y: number } | null>(null);
   const menuToggle = useRef<HTMLButtonElement>(null);
   function dismissDrawer() {
@@ -560,11 +579,12 @@ function Shell({ id }: { id: string }) {
               </button>
             ))}
         </nav>
-        {brand.developer && <div className="developer-credit">
-          <span>Dev By</span>{" "}
-          <strong>{brand.developer}</strong>{" "}
-          <span>{brand.unit}</span>
-        </div>}
+        {brand.developer && (
+          <div className="developer-credit">
+            <span>Dev By</span> <strong>{brand.developer}</strong>{" "}
+            <span>{brand.unit}</span>
+          </div>
+        )}
         <button className="logout" onClick={() => void logout()}>
           <LogOut size={17} /> Sign out
         </button>
@@ -583,6 +603,15 @@ function Shell({ id }: { id: string }) {
           <span>
             {portal ? "Administration" : w?.org.name || brand.shortName}
           </span>
+          <button
+            className="icon notification-button"
+            aria-label={"Notifications, " + unread + " unread"}
+            aria-current={view === "Notifications" ? "page" : undefined}
+            onClick={() => go("Notifications")}
+          >
+            <Bell size={20} />
+            {unread > 0 && <b>{unread > 99 ? "99+" : unread}</b>}
+          </button>
           <ThemeSwitch />
         </header>
         <main className="workspace">
@@ -604,7 +633,9 @@ function Shell({ id }: { id: string }) {
           )}
           <Suspense fallback={<p>Loading workspace…</p>}>
             {w ? (
-              cal ? (
+              view === "Notes" ? (
+                <Notes user={id} />
+              ) : cal ? (
                 <Calendar
                   now={now}
                   showPast={showPast}
@@ -646,7 +677,10 @@ function Shell({ id }: { id: string }) {
                 }).toFormat("cccc, d LLLL yyyy")}
                 close={() => setSelectedSlot(null)}
               >
-                <section className="day-events" aria-label="Events on this date">
+                <section
+                  className="day-events"
+                  aria-label="Events on this date"
+                >
                   {selectedEvents.map((event) => (
                     <button
                       className={"phase-" + eventPhase(event, now)}
@@ -734,14 +768,14 @@ function Shell({ id }: { id: string }) {
           )}
         </main>
       </div>
-      {w && !portal && w.me.role !== "viewer" && (
-        <button
-          className="fab primary"
-          aria-label="Create"
-          onClick={() => setSelectedSlot(day)}
-        >
-          <Plus />
-        </button>
+      {w && cal && w.me.role !== "viewer" && (
+        <AddButton
+          label="Add event"
+          onClick={() => {
+            setEventSlot(day);
+            setOpen("new");
+          }}
+        />
       )}
       <nav
         className={portal ? "mobile-nav" : "mobile-nav staff-shortcuts"}
@@ -757,17 +791,17 @@ function Shell({ id }: { id: string }) {
           .filter(([s]) =>
             portal
               ? ["Roles", "Records", "Audit Logs"].includes(s) && allowed(s)
-              : ["Calendar", "Tasks", "Notifications"].includes(s),
+              : ["Calendar", "Tasks", "Notes"].includes(s),
           )
           .map(([s, I]) => (
             <button
               key={s}
               aria-current={
-                !reportOpen && (s === "Calendar" ? cal : view === s) ? "page" : undefined
+                !reportOpen && (s === "Calendar" ? cal : view === s)
+                  ? "page"
+                  : undefined
               }
-              aria-label={
-                s === "Notifications" ? "Notifications, " + unread + " unread" : undefined
-              }
+
               onClick={() => go(s)}
             >
               <I size={19} />
@@ -862,11 +896,13 @@ function App() {
   );
 }
 createRoot(document.getElementById("root")!).render(
-  <BrowserRouter>
-    <WorkspaceBoundary>
-      <App />
-    </WorkspaceBoundary>
-  </BrowserRouter>,
+  <QueryClientProvider client={queries}>
+    <BrowserRouter>
+      <WorkspaceBoundary>
+        <App />
+      </WorkspaceBoundary>
+    </BrowserRouter>
+  </QueryClientProvider>,
 );
 if ("serviceWorker" in navigator)
   window.addEventListener(

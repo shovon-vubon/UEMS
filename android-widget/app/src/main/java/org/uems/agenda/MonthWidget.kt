@@ -16,7 +16,11 @@ import androidx.glance.appwidget.action.*
 import androidx.glance.appwidget.state.*
 import androidx.glance.layout.*
 import androidx.glance.semantics.*
-import androidx.glance.state.PreferencesGlanceStateDefinition
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.widget.RemoteViews
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import androidx.glance.text.*
 import androidx.glance.unit.ColorProvider
 import kotlinx.coroutines.Dispatchers
@@ -100,7 +104,7 @@ internal fun forDay(events:List<Appointment>, day:LocalDate, zone:ZoneId):List<A
 private data class Agenda(val today:LocalDate, val origin:String, val name:String,
     val zone:ZoneId, val events:List<Appointment>)
 private fun request(prefs:Preferences) = prefs[refreshKey] ?: 0L
-private data class Result(val page: Agenda? = null, val message:String = "")
+private data class Result(val page: Agenda? = null, val message:String = "", val retryable:Boolean = false)
 
 private fun fetch(context:Context):Result {
     val (origin, token) = Device(context).read() ?: return Result(message = "Connect this widget in UEMS Settings.")
@@ -113,6 +117,7 @@ private fun fetch(context:Context):Result {
                 return Result(message = "Reconnect this widget in UEMS Settings.")
             }
             200 -> Unit
+            in 500..599 -> return Result(message = "Calendar unavailable. Tap to retry.", retryable = true)
             else -> return Result(message = "Calendar unavailable. Tap to retry.")
         }
         val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
@@ -134,15 +139,25 @@ private fun fetch(context:Context):Result {
     } finally { connection.disconnect() }
 }
 
+internal suspend fun <T> retryAgenda(retryable: (T) -> Boolean, load: suspend () -> T): T {
+    val first = load()
+    if (!retryable(first)) return first
+    delay(1500)
+    return load()
+}
+
 // Glance composes each launcher size separately. Share reads only for this widget session.
 private class AgendaReader(private val context: Context) {
     private val mutex = Mutex()
     private var cached: Pair<Long, Result>? = null
     suspend fun read(key: Long): Result = mutex.withLock {
         cached?.takeIf { it.first == key }?.second ?: withContext(Dispatchers.IO) {
-            try { fetch(context) }
-            catch (_: java.io.IOException) { Result(message = "Calendar unavailable. Tap to retry.") }
-            catch (_: Exception) { Result(message = "Open UEMS Settings to reconnect the widget.") }
+            retryAgenda<Result>({ it.retryable }) {
+                try { fetch(context) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: java.io.IOException) { Result(message = "Calendar unavailable. Tap to retry.", retryable = true) }
+                catch (_: Exception) { Result(message = "Open UEMS Settings to reconnect the widget.") }
+            }
         }.also { cached = key to it }
     }
 }
@@ -162,15 +177,23 @@ internal enum class AgendaLayout(val minimum: DpSize, val textLines: Int) {
 class AgendaWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(AgendaLayout.entries.map { it.minimum }.toSet())
 
+    override fun onCompositionError(context: Context, glanceId: GlanceId, appWidgetId: Int, throwable: Throwable) {
+        // Bypass Glance when composition itself failed. Never log exception data or agenda contents.
+        val fallback = RemoteViews(context.packageName, R.layout.agenda_status)
+        fallback.setTextViewText(R.id.agenda_message, context.getString(R.string.widget_recovery))
+        fallback.setOnClickPendingIntent(R.id.agenda_status, PendingIntent.getActivity(
+            context, appWidgetId, Intent(context, PairActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+        ))
+        AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, fallback)
+    }
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val initialKey = request(getAppWidgetState(context, PreferencesGlanceStateDefinition, id))
         val reader = AgendaReader(context)
-        val initial = reader.read(initialKey)
         provideContent {
             val key = request(currentState<Preferences>())
             key(key) {
                 val updates = remember(key) { kotlinx.coroutines.flow.flow { emit(reader.read(key)) } }
-                val result by updates.collectAsState(if (key == initialKey) initial else Result(message = "Loading agenda…"))
+                val result by updates.collectAsState(Result(message = context.getString(R.string.widget_loading)))
                 val page = result.page
                 val shell = GlanceModifier.fillMaxSize().cornerRadius(16.dp).background(Color(0xfff5f8ff)).padding(5.dp)
                 if (page != null) AgendaList(shell, page)

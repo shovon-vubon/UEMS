@@ -1,0 +1,11 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/agenda_status" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:orientation="vertical"
+    android:background="#F5F8FF" android:gravity="center" android:padding="12dp">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/app_name" android:textStyle="bold"
+        android:gravity="center" android:textColor="#1C293A" />
+    <TextView android:id="@+id/agenda_message" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="6dp"
+        android:gravity="center" android:textColor="#174EA6" android:text="@string/widget_loading" />
+</LinearLayout>

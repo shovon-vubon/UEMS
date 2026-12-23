@@ -37,6 +37,21 @@ class PairActivity: Activity() {
         val paired = runCatching { device.read() != null }.getOrDefault(false)
         layout.addView(title)
         if (paired) {
+            layout.addView(Button(this).apply {
+                setText(R.string.refresh_widget)
+                setOnClickListener {
+                    scope.launch {
+                        try {
+                            refreshCalendars(applicationContext)
+                            status.setText(R.string.refresh_requested)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            status.setText(R.string.refresh_failed)
+                        }
+                    }
+                }
+            })
             layout.addView(Button(this).apply { text = "Add to home screen"; setOnClickListener { pin(status) } })
             layout.addView(Button(this).apply {
                 setText(R.string.disconnect)

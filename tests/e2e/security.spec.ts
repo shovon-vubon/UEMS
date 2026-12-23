@@ -209,8 +209,23 @@ test("tenant MFA policy permits bootstrap and requires verification for administ
     .select("id")
     .single();
   expect(appointment.error).toBeNull();
+  // The most recently delivered notice belongs on the last page by event date.
+  const past = await service
+    .from("events")
+    .insert({
+      org: id,
+      creator: verified.session!.user.id,
+      branch: branch.data!.id,
+      title: "Past appointment",
+      starts: "2025-01-01T20:00Z",
+      ends: "2025-01-01T21:00Z",
+      visibility: "Organization",
+    })
+    .select("id")
+    .single();
+  expect(past.error).toBeNull();
   const receipts = Array.from({ length: 56 }, (_, i) => ({
-    event_id: i === 55 ? null : appointment.data!.id,
+    event_id: i === 55 ? null : i === 0 ? past.data!.id : appointment.data!.id,
     org: id,
     person: verified.session!.user.id,
     kind: "Fixture page " + i,
@@ -234,12 +249,10 @@ test("tenant MFA policy permits bootstrap and requires verification for administ
   await expect(newest).toContainText("01 Feb 2031");
   await expect(newest).toContainText("15:00");
   await expect(newest).toContainText("16:00");
-  const due = new Date(receipts[0].due).toLocaleTimeString("en-GB", {
-    timeZone: "Asia/Dhaka",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  await expect(newest.locator("small")).toContainText(due);
+  await expect(
+    page.getByRole("heading", { name: "01 Feb 2031" }),
+  ).toBeVisible();
+  await expect(newest.locator("small")).toHaveText("Fixture page 1");
   await newest.click();
   await expect(page.getByRole("dialog")).toContainText(
     "Outside calendar range",
@@ -247,6 +260,12 @@ test("tenant MFA policy permits bootstrap and requires verification for administ
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Next page" }).click();
   await expect(page.locator(".notice-row")).toHaveCount(5);
+  await expect(
+    page.getByRole("heading", { name: "02 Jan 2025" }),
+  ).toBeVisible();
+  await expect(page.locator(".notice-row").last()).toContainText(
+    "Past appointment",
+  );
   await expect(
     page.getByRole("button", { name: "Notifications, 0 unread" }),
   ).toHaveCount(1);

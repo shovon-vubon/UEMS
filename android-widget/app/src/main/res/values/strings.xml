@@ -8,4 +8,9 @@
     <string name="invalid_pair">Enter a valid HTTPS workspace address and pairing code.</string>
     <string name="disconnect">Disconnect this device</string>
     <string name="disconnected_message">Disconnected. Revoke the code in 11 Inf Div HQ Settings.</string>
+    <string name="widget_loading">Loading agenda…</string>
+    <string name="widget_recovery">Could not display the agenda. Tap to open the app and refresh.</string>
+    <string name="refresh_widget">Refresh widget</string>
+    <string name="refresh_requested">Refresh requested. Check your home screen.</string>
+    <string name="refresh_failed">Refresh failed. Remove the widget from the home screen and add it again.</string>
 </resources>

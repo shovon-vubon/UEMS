@@ -45,10 +45,7 @@ test("two authorized sessions collaborate, delete, complete and sign out", async
     await expect(observer.locator("aside .sidebar-name")).toHaveText("Observer " + suffix);
     await expect(observer.locator("aside button")).toHaveText(["Settings", "Sign out"]);
     await login(editor, "editor.1", demo);
-    await editor.getByRole("button", { name: "Create", exact: true }).click();
-    await editor
-      .getByRole("button", { name: "Create Event", exact: true })
-      .click();
+    await editor.getByRole("button", { name: "Add event", exact: true }).click();
     await editor.getByLabel("Event title").fill(title);
     await expect(editor.getByLabel("Everyone")).toBeChecked();
     await editor.getByLabel("Enable reminder").uncheck();
@@ -74,8 +71,7 @@ test("two authorized sessions collaborate, delete, complete and sign out", async
     ).toBeVisible({ timeout: 15000 });
     await observer.getByRole("button", { name: "Close", exact: true }).click();
     await page.goto("/tasks");
-    await page.getByRole("button", { name: "Create", exact: true }).click();
-    await page.getByRole("button", { name: "Assign Task" }).click();
+    await page.getByRole("button", { name: "Add task" }).click();
     await observer.goto("/tasks");
     await expect(
       observer.getByRole("button", { name: "Assigned to me" }),

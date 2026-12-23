@@ -8,7 +8,31 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { CalendarDays, Moon, Sun, X } from "lucide-react";
+import { CalendarDays, Plus, Moon, Sun, X } from "lucide-react";
+export function AddButton({
+  label,
+  onClick,
+  disabled,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className="fab primary"
+      aria-label={label}
+      title={label}
+      aria-haspopup="dialog"
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <Plus />
+    </button>
+  );
+}
+
 function subscribeToTheme(update: () => void) {
   window.addEventListener("uems-theme", update);
   return () => window.removeEventListener("uems-theme", update);

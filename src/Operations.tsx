@@ -8,7 +8,7 @@ import InstallApp from "./InstallApp";
 import Organizations from "./Organizations";
 import EventArchive from "./admin/EventArchive";
 import Report from "./Report";
-import { Field, Modal, Empty } from "./common";
+import { AddButton, Field, Modal, Empty } from "./common";
 import {
   db,
   rows,
@@ -192,7 +192,9 @@ export default function Operations({ w, page, refresh, open }: Props) {
       }
       if (modal === "Organization") {
         if (v("daily_format").split("{events}").length !== 2)
-          throw Error("Daily message format must include {events} exactly once.");
+          throw Error(
+            "Daily message format must include {events} exactly once.",
+          );
         if (!v("daily_event_format").includes("{title}"))
           throw Error("Event line format must include {title}.");
         if (!DateTime.now().setZone(v("zone")).isValid)
@@ -210,7 +212,10 @@ export default function Operations({ w, page, refresh, open }: Props) {
               offline_minutes: Number(v("offline_minutes")),
               retention_days: Number(v("retention")),
               daily_format: v("daily_format").replace(/\r\n/g, "\n"),
-              daily_event_format: v("daily_event_format").replace(/\r\n/g, "\n"),
+              daily_event_format: v("daily_event_format").replace(
+                /\r\n/g,
+                "\n",
+              ),
               event_months: Number(v("event_months")),
               cancelled_days: Number(v("cancelled_days")),
               default_reminders: multi(f, "reminders").map(Number),
@@ -308,6 +313,9 @@ export default function Operations({ w, page, refresh, open }: Props) {
       {error && <p role="alert">{error}</p>}
       {page === "Tasks" && (
         <>
+          {w.me.role !== "viewer" && (
+            <AddButton label="Add task" onClick={() => launch("Task")} />
+          )}
           <div className="toolbar">
             <button aria-pressed={mineOnly} onClick={() => setMineOnly(true)}>
               Assigned to me
@@ -423,9 +431,9 @@ export default function Operations({ w, page, refresh, open }: Props) {
                 n.kind === "Event cancelled";
             return (
               <section key={n.id}>
-                {(!i || dayLabel(mine[i - 1].due) !== dayLabel(n.due)) && (
-                  <h2>{dayLabel(n.due)}</h2>
-                )}
+                {(!i ||
+                  dayLabel(mine[i - 1].events.starts) !==
+                    dayLabel(e.starts)) && <h2>{dayLabel(e.starts)}</h2>}
                 <button
                   className="notice-row"
                   disabled={inactive}
@@ -440,8 +448,7 @@ export default function Operations({ w, page, refresh, open }: Props) {
                       ? "Cancelled"
                       : n.kind.includes("reminder")
                         ? "Reminder"
-                        : n.kind}{" "}
-                    · {stamp(n.due, zone)}
+                        : n.kind}
                   </small>
                 </button>
               </section>
@@ -819,12 +826,23 @@ export default function Operations({ w, page, refresh, open }: Props) {
                   />
                 </Field>
                 <Field name="Months before event deletion review (1–12)">
-                  <input type="number" min="1" max="12" name="event_months"
-                    required defaultValue={w.org.event_months} />
+                  <input
+                    type="number"
+                    min="1"
+                    max="12"
+                    name="event_months"
+                    required
+                    defaultValue={w.org.event_months}
+                  />
                 </Field>
                 <Field name="Automatically delete cancelled events after (days)">
-                  <input type="number" min="7" name="cancelled_days"
-                    required defaultValue={w.org.cancelled_days} />
+                  <input
+                    type="number"
+                    min="7"
+                    name="cancelled_days"
+                    required
+                    defaultValue={w.org.cancelled_days}
+                  />
                 </Field>
                 <Field name="Notification retention (days)">
                   <input

@@ -1,0 +1,90 @@
+.top > .notification-button {
+  margin-inline-start: auto;
+  position: relative;
+}
+.top > .notification-button + .theme-switch {
+  margin-inline-start: 0;
+}
+.notification-button b {
+  position: absolute;
+  right: 0;
+  top: 0;
+  background: #b83232;
+  color: white;
+  border-radius: 12px;
+  font-size: 11px;
+  padding: 1px 5px;
+}
+.note-tools {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.note-tools input {
+  min-width: 0;
+  max-width: 420px;
+}
+.note-tools button {
+  white-space: nowrap;
+  flex: none;
+}
+.note-editor .note-tools button:last-child {
+  background: var(--green);
+  color: white;
+}
+.note-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 16px;
+  margin-top: 20px;
+  align-items: start;
+}
+.note-grid article {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+}
+.note-grid article.pinned {
+  border-top: 4px solid #dca337;
+}
+.note-grid .note-preview {
+  display: grid;
+  width: 100%;
+  padding: 0 0 10px;
+  text-align: left;
+  gap: 10px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  white-space: normal;
+  justify-content: stretch;
+  font-weight: 400;
+}
+.note-preview span {
+  white-space: pre-wrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.note-preview small {
+  color: var(--muted);
+}
+.note-editor {
+  display: grid;
+  gap: 12px;
+}
+.note-editor .note-field {
+  display: grid;
+  gap: 8px;
+}
+.note-field + .note-field {
+  margin-top: 8px;
+}
+.note-editor textarea {
+  resize: vertical;
+  width: 100%;
+}

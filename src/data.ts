@@ -137,7 +137,6 @@ export type Workspace = {
   events: EventRow[];
   tasks: Task[];
   notices: Notice[];
-  unread: number;
   audit: Audit[];
 };
 export async function rows<T>(
@@ -189,7 +188,6 @@ export async function workspace(
     tasks,
     notices,
     audit,
-    unread,
     scopedResult,
   ] = await Promise.all([
     rows(db.from("organizations").select("*").eq("id", me.org).single()),
@@ -213,6 +211,7 @@ export async function workspace(
             .neq("state", "Superseded")
             .eq("person", id)
             .lte("due", new Date().toISOString())
+            .order("events(starts)", { ascending: false })
             .order("due", { ascending: false })
             .order("id", { ascending: false })
             .range(offset, offset + 50),
@@ -227,7 +226,6 @@ export async function workspace(
             .range(offset, offset + 50),
         )
       : [],
-    rows(db.rpc("event_unread")),
     db.rpc("my_scoped_permissions"),
   ]);
   if (scopedResult.error && scopedResult.error.code !== "PGRST202")
@@ -251,7 +249,6 @@ export async function workspace(
         : events,
     tasks,
     notices,
-    unread,
     scoped: scopedResult.data || [],
     v2: !scopedResult.error,
     audit,

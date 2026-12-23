@@ -3,4 +3,4 @@
     android:minWidth="250dp" android:minHeight="240dp"
     android:minResizeWidth="160dp" android:minResizeHeight="155dp"
     android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"
-    android:initialLayout="@layout/glance_default_loading_layout" android:updatePeriodMillis="1800000" />
+    android:initialLayout="@layout/agenda_status" android:updatePeriodMillis="1800000" />

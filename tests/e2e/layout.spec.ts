@@ -18,7 +18,7 @@ test("viewport fits calendar, editing, settings and reports", async ({
   await expect(page.locator(".mobile-nav button")).toHaveText([
     "Calendar",
     "Tasks",
-    "Notifications",
+    "Notes",
     "Daily message",
   ]);
   await expect(page.locator("aside button")).toHaveText([
@@ -43,6 +43,9 @@ test("viewport fits calendar, editing, settings and reports", async ({
   const shortcuts = page.locator(".staff-shortcuts");
   await shortcuts.getByText("Tasks", { exact: true }).click();
   await expect(current).toHaveText(["Tasks"]);
+  await page.getByRole("button", { name: "Add task" }).click();
+  await expect(page.getByLabel("Deadline")).toBeVisible();
+  await page.keyboard.press("Escape");
   const daily = shortcuts.getByRole("button", { name: "Daily message" });
   await daily.click();
   await expect(page.getByLabel("Report date")).toBeVisible();
@@ -50,17 +53,31 @@ test("viewport fits calendar, editing, settings and reports", async ({
   await page.keyboard.press("Escape");
   await expect(current).toHaveText(["Tasks"]);
   await expect(page.locator(".page-title small")).toHaveCount(0);
-  await shortcuts.getByText("Notifications", { exact: true }).click();
-  await expect(current).toHaveText(["Notifications"]);
+  await shortcuts.getByText("Notes", { exact: true }).click();
+  await expect(current).toHaveText(["Notes"]);
+  const title = "Field visit " + Date.now();
+  await page.getByRole("button", { name: "Add note" }).click();
+  await page.getByLabel("Title", { exact: true }).fill(title);
+  await page.getByLabel("Note", { exact: true }).fill("Bring checklist");
+  await page.getByLabel("Pin to top").check();
+  await page.getByRole("button", { name: "Save note" }).click();
+  const card = page.getByRole("button", { name: new RegExp(title) });
+  await expect(card).toBeVisible();
   await page.reload();
-  await expect(current).toHaveText(["Notifications"]);
+  await page.getByLabel("Search notes").fill(title);
+  await card.click();
+  await expect(page.getByLabel("Pin to top")).toBeChecked();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(card).toHaveCount(0);
+  await expect(current).toHaveText(["Notes"]);
   await page.goBack();
   await expect(current).toHaveText(["Tasks"]);
   await shortcuts.getByText("Calendar", { exact: true }).click();
   await expect(current).toHaveText(["Calendar"]);
   await expect(page.getByLabel("Calendar view")).toBeVisible();
   const header = page.locator("header.top");
-  await expect(header.locator("button")).toHaveCount(2);
+  await expect(header.locator("button")).toHaveCount(3);
   const theme = header.getByRole("button", { name: /Switch to .* mode/ });
   await expect(theme).toHaveCSS("border-top-width", "0px");
   const initial = await theme.getAttribute("aria-label");
@@ -96,9 +113,9 @@ test("viewport fits calendar, editing, settings and reports", async ({
     await page.screenshot({ path: info.outputPath(label + ".png") });
   }
   await inspect("calendar");
-  await page.getByRole("button", { name: "Create", exact: true }).click();
-  await page.getByRole("button", { name: "Create Event", exact: true }).click();
+  await page.getByRole("button", { name: "Add event" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByLabel("Event title")).toBeVisible();
   await inspect("event-form");
   await page.keyboard.press("Escape");
   const cell = page.locator(".fc-daygrid-day:not(.fc-day-other)").nth(2);
@@ -140,7 +157,9 @@ test("viewport fits calendar, editing, settings and reports", async ({
   await expect(archive.getByRole("alert")).toHaveCount(0);
   await archive.getByLabel("Due for review only").check();
   await page.getByRole("button", { name: "Organization settings" }).click();
-  await expect(page.getByLabel(/Months before event deletion review/)).toHaveValue("12");
+  await expect(
+    page.getByLabel(/Months before event deletion review/),
+  ).toHaveValue("12");
   await page.keyboard.press("Escape");
   expect(errors).toEqual([]);
 });
@@ -165,7 +184,9 @@ test("Settings installs the web app using the browser prompt", async ({
     );
     window.dispatchEvent(event);
   });
-  const settings = page.locator("aside nav").getByText("Settings", { exact: true });
+  const settings = page
+    .locator("aside nav")
+    .getByText("Settings", { exact: true });
   if (!(await settings.isVisible()))
     await page.getByRole("button", { name: "Toggle sidebar" }).click();
   await settings.click();
@@ -193,25 +214,38 @@ test("Settings installs the web app using the browser prompt", async ({
   }
 });
 
-test("theme button stays aligned on staff and administration screens", async ({ page }) => {
+test("theme button stays aligned on staff and administration screens", async ({
+  page,
+}) => {
   await page.goto("/calendar");
-  await page.getByLabel("Username", { exact: true }).fill(process.env.ADMIN_USERNAME!);
-  await page.getByLabel("Password", { exact: true }).fill(process.env.ADMIN_PASSWORD!);
+  await page
+    .getByLabel("Username", { exact: true })
+    .fill(process.env.ADMIN_USERNAME!);
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill(process.env.ADMIN_PASSWORD!);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByLabel("Calendar view")).toBeVisible();
   for (const route of ["/calendar", "/admin"]) {
     await page.goto(route);
     const header = page.locator("header.top");
     await expect(header.locator(".theme-switch")).toBeVisible();
-    if (route === "/admin") await expect(header).toContainText("Administration");
+    if (route === "/admin")
+      await expect(header).toContainText("Administration");
     for (const width of [320, 390, 820, 1440]) {
       await page.setViewportSize({ width, height: 820 });
       const offsets = await header.evaluate((bar) => {
-        const icon = bar.querySelector(".theme-switch svg")!.getBoundingClientRect();
-        const button = bar.querySelector(".theme-switch")!.getBoundingClientRect();
+        const icon = bar
+          .querySelector(".theme-switch svg")!
+          .getBoundingClientRect();
+        const button = bar
+          .querySelector(".theme-switch")!
+          .getBoundingClientRect();
         const box = bar.getBoundingClientRect();
         return [
-          box.right - button.right - parseFloat(getComputedStyle(bar).paddingRight),
+          box.right -
+            button.right -
+            parseFloat(getComputedStyle(bar).paddingRight),
           (box.top + box.bottom - icon.top - icon.bottom) / 2,
           (button.left + button.right - icon.left - icon.right) / 2,
         ];
